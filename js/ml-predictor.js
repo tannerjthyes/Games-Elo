@@ -2,47 +2,90 @@ import { EloEngine } from './elo-engine.js';
 
 const FEATURE_NAMES = [
   'Eff. Spymaster Elo',
-  'Eff. Operative Elo',
-  'Pair Chemistry Lift',
+  'Op Elo (Mean+Max)',
+  'Spy→Op Chemistry',
+  'Op↔Op Chemistry',
   'Starting Team (9w)',
-  'Recent 5-Game Form',
+  'Opp-Adjusted Form',
+  'Assassin Safety',
+  'Team Size Edge',
 ];
 
-// MAP prior: calibrated Role Elo at 0 games, neutral on speculative features
-const PRIOR_W = [0.45, 0.4, 0.0, 0.0, 0.0];
+const NUM_FEATURES = FEATURE_NAMES.length;
+// MAP prior: calibrated Joint Role Elo at 0 games; speculative signals default neutral
+const PRIOR_W = [0.45, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
 const LAMBDA_GRID = [0.5, 1.0, 2.0, 4.0, 8.0];
 
 const sigmoid = (z) => 1 / (1 + Math.exp(-Math.max(-18, Math.min(18, z))));
 
+function computeGates(rows) {
+  const n = rows.length;
+  let repSpyOp = 0;
+  let repOpOp = 0;
+  let assassinGames = 0;
+  let unevenGames = 0;
+  for (let i = 0; i < n; i++) {
+    const r = rows[i];
+    if (r.hasSpyOpPair) repSpyOp++;
+    if (r.hasOpOpPair) repOpOp++;
+    if (r.isAssassin) assassinGames++;
+    if (r.isUneven) unevenGames++;
+  }
+  return [
+    1.0,                            // 0: Eff. Spymaster Elo
+    1.0,                            // 1: Op Elo (Mean+Max)
+    Math.min(1, repSpyOp / 10),     // 2: Spy->Op Chemistry
+    Math.min(1, repOpOp / 10),      // 3: Op<->Op Chemistry
+    Math.min(1, n / 12),            // 4: Starting Team (9w)
+    Math.min(1, n / 14),            // 5: Opponent-Adjusted Form
+    Math.min(1, assassinGames / 4), // 6: Assassin Safety
+    Math.min(1, unevenGames / 4),   // 7: Team Size Edge
+  ];
+}
+
 function projectWeights(w) {
-  // Guardrail: Elo & Chemistry cannot invert negative on noisy small samples
+  // Non-negative guardrails on skill, chemistry, form, and Assassin safety
   w[0] = Math.max(0.05, w[0]);
   w[1] = Math.max(0.05, w[1]);
   w[2] = Math.max(0.0, w[2]);
+  w[3] = Math.max(0.0, w[3]);
+  // w[4] Starting Team (9w) is unconstrained
+  w[5] = Math.max(0.0, w[5]);
+  w[6] = Math.max(0.0, w[6]);
+  // w[7] Team Size Edge is unconstrained (extra voice can help or hurt)
 }
 
-function rowToFeatures(r) {
-  return [r.spyEloDiff, r.opEloDiff, r.chemDiff, r.startAdv, r.formDiff];
+function rowToFeatures(r, gates) {
+  return [
+    r.spyEloDiff * gates[0],
+    r.opEloDiff * gates[1],
+    r.spyOpChemDiff * gates[2],
+    r.opOpChemDiff * gates[3],
+    r.startAdv * gates[4],
+    r.formDiff * gates[5],
+    r.assassinSafetyDiff * gates[6],
+    r.teamSizeDiff * gates[7],
+  ];
 }
 
-function fitSymmetricLogistic(rows, lambda, epochs = 260, initW = null) {
-  // Zero intercept (b0 = 0) enforces strict Red/Blue color symmetry
+function fitSymmetricLogistic(rows, lambda, gates, epochs = 260, initW = null) {
+  // Zero intercept (b0 = 0) guarantees exact Red/Blue color symmetry
   const w = initW ? [...initW] : [...PRIOR_W];
   const n = rows.length;
   if (n === 0) return w;
 
   const lr = 0.14;
   for (let ep = 0; ep < epochs; ep++) {
-    const g = [0, 0, 0, 0, 0];
+    const g = new Array(NUM_FEATURES).fill(0);
     for (let i = 0; i < n; i++) {
       const r = rows[i];
-      const x = rowToFeatures(r);
+      const x = rowToFeatures(r, gates);
       let z = 0;
-      for (let j = 0; j < 5; j++) z += w[j] * x[j];
+      for (let j = 0; j < NUM_FEATURES; j++) z += w[j] * x[j];
       const err = sigmoid(z) - r.y;
-      for (let j = 0; j < 5; j++) g[j] += err * x[j];
+      for (let j = 0; j < NUM_FEATURES; j++) g[j] += err * x[j];
     }
-    for (let j = 0; j < 5; j++) {
+    for (let j = 0; j < NUM_FEATURES; j++) {
       const mapPenalty = (lambda * (w[j] - PRIOR_W[j])) / Math.max(4, n);
       w[j] -= lr * (g[j] / n + mapPenalty);
     }
@@ -58,7 +101,6 @@ function computeLineupVariance(w, spyRDVar, opRDVar) {
 }
 
 function attenuateLogOdds(z, lineupVar) {
-  // MacKay logistic-normal probit attenuation
   const kappa = 1 / Math.sqrt(1 + (Math.PI / 8) * lineupVar);
   return { zAdj: z * kappa, kappa };
 }
@@ -67,7 +109,13 @@ function evaluateWalkForward(rows, lambda) {
   const n = rows.length;
   const evalStart = Math.max(4, Math.min(8, Math.floor(n * 0.25)));
   if (n <= evalStart) {
-    return { evalCount: 0, accuracy: null, brier: null, logLoss: null, elo: { accuracy: null, brier: null, logLoss: null } };
+    return {
+      evalCount: 0,
+      accuracy: null,
+      brier: null,
+      logLoss: null,
+      elo: { accuracy: null, brier: null, logLoss: null },
+    };
   }
 
   let correct = 0;
@@ -82,12 +130,13 @@ function evaluateWalkForward(rows, lambda) {
 
   for (let t = evalStart; t < n; t++) {
     const trainSlice = rows.slice(0, t);
-    warmW = fitSymmetricLogistic(trainSlice, lambda, t === evalStart ? 180 : 45, warmW);
+    const sliceGates = computeGates(trainSlice);
+    warmW = fitSymmetricLogistic(trainSlice, lambda, sliceGates, t === evalStart ? 180 : 45, warmW);
 
     const row = rows[t];
-    const x = rowToFeatures(row);
+    const x = rowToFeatures(row, sliceGates);
     let z = 0;
-    for (let j = 0; j < 5; j++) z += warmW[j] * x[j];
+    for (let j = 0; j < NUM_FEATURES; j++) z += warmW[j] * x[j];
 
     const lineupVar = computeLineupVariance(warmW, row.spyRDVar, row.opRDVar);
     const { zAdj } = attenuateLogOdds(z, lineupVar);
@@ -97,7 +146,6 @@ function evaluateWalkForward(rows, lambda) {
     brier += Math.pow(p - row.y, 2);
     logLoss += -(row.y * Math.log(p) + (1 - row.y) * Math.log(1 - p));
 
-    // Apples-to-apples Pure Joint-Elo Baseline on identical out-of-sample slice
     const pe = Math.max(0.001, Math.min(0.999, row.pureEloProb));
     if ((pe >= 0.5 ? 1 : 0) === row.y) eloCorrect++;
     eloBrier += Math.pow(pe - row.y, 2);
@@ -123,8 +171,8 @@ export const MLPredictor = {
   train(engineData) {
     const rows = engineData.mlTrainingRows;
     const n = rows.length;
+    const gates = computeGates(rows);
 
-    // Auto-tune regularization lambda via chronological walk-forward Log-Loss
     let bestLambda = 2.0;
     let bestEval = evaluateWalkForward(rows, bestLambda);
 
@@ -140,9 +188,9 @@ export const MLPredictor = {
       }
     }
 
-    const weights = fitSymmetricLogistic(rows, bestLambda, 320);
+    const weights = fitSymmetricLogistic(rows, bestLambda, gates, 320);
 
-    // Bootstrap resampling (40 resamples) for model weight uncertainty
+    // Bootstrap ensemble (40 resamples) for model weight variance
     const bootstrapWeights = [];
     if (n >= 6) {
       let seed = 42 + n * 17;
@@ -153,15 +201,19 @@ export const MLPredictor = {
       for (let b = 0; b < 40; b++) {
         const sample = [];
         for (let i = 0; i < n; i++) sample.push(rows[Math.floor(rand() * n)]);
-        bootstrapWeights.push(fitSymmetricLogistic(sample, bestLambda, 180, weights));
+        bootstrapWeights.push(fitSymmetricLogistic(sample, bestLambda, gates, 180, weights));
       }
     }
 
     const phase = n < 10 ? 'Calibrating' : n < 25 ? 'Emerging' : 'Trained';
+    const effectiveWeights = weights.map((w, j) => w * gates[j]);
+    const activeSignals = gates.filter((g) => g >= 0.25).length;
 
     function predict(redSpy, redOps, blueSpy, blueOps, startingTeam = 'Red') {
       const st = engineData.stats;
       const spyOpMap = engineData.spyOpMap;
+      const opOpMap = engineData.opOpMap;
+      const groupAssRate = engineData.groupAssassinRate ?? 0.083;
 
       const defaultStat = {
         overallElo: EloEngine.BASE,
@@ -173,9 +225,11 @@ export const MLPredictor = {
         spyLosses: 0,
         opWins: 0,
         opLosses: 0,
+        assassinSpyLosses: 0,
+        assassinOpLosses: 0,
         spyRD: 160,
         opRD: 160,
-        recentResults: [],
+        recentDeltas: [],
       };
 
       const rSpySt = st[redSpy] || defaultStat;
@@ -185,14 +239,10 @@ export const MLPredictor = {
 
       const rSpyEff = EloEngine.effectiveRoleElo(rSpySt, 'spy');
       const bSpyEff = EloEngine.effectiveRoleElo(bSpySt, 'spy');
+      const rOpsAgg = EloEngine.aggregateOps(rOpSts);
+      const bOpsAgg = EloEngine.aggregateOps(bOpSts);
 
-      const rOpEffList = rOpSts.map((s) => EloEngine.effectiveRoleElo(s, 'op'));
-      const bOpEffList = bOpSts.map((s) => EloEngine.effectiveRoleElo(s, 'op'));
-
-      const rOpElo = rOpEffList.reduce((s, e) => s + e.effElo, 0) / Math.max(1, rOpEffList.length);
-      const bOpElo = bOpEffList.reduce((s, e) => s + e.effElo, 0) / Math.max(1, bOpEffList.length);
-
-      const getChem = (spy, ops) => {
+      const getSpyOpChem = (spy, ops) => {
         if (!ops.length) return 0;
         let sum = 0;
         ops.forEach((op) => {
@@ -208,43 +258,71 @@ export const MLPredictor = {
         return sum / ops.length;
       };
 
-      const getShrunkForm = (roster) => {
-        const vals = roster.map((p) => {
-          const r = (st[p]?.recentResults || []).slice(-5);
-          const avg = r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0.5;
-          return (r.length * avg + 3 * 0.5) / (r.length + 3);
-        });
-        return vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length);
+      const getOpOpChem = (ops) => {
+        if (ops.length < 2) return 0;
+        let sum = 0;
+        let pairs = 0;
+        for (let i = 0; i < ops.length; i++) {
+          for (let j = i + 1; j < ops.length; j++) {
+            pairs++;
+            const a = ops[i];
+            const b = ops[j];
+            const rec = opOpMap[`${a}||${b}`];
+            if (rec && rec.games > 0) {
+              const raw = rec.wins / rec.games;
+              const aBase = (st[a]?.opWinPct ?? 50) / 100;
+              const bBase = (st[b]?.opWinPct ?? 50) / 100;
+              const exp = (aBase + bBase) / 2;
+              sum += ((raw - exp) * rec.games) / (rec.games + 5);
+            }
+          }
+        }
+        return pairs ? sum / pairs : 0;
       };
 
-      const x = [
+      const getTeamForm = (roster) =>
+        roster.reduce((s, p) => s + EloEngine.shrunkAdjForm(st[p] || defaultStat), 0) /
+        Math.max(1, roster.length);
+
+      const getTeamAssassinRisk = (spySt, opSts) => {
+        const spyRisk = EloEngine.ebAssassinRisk(spySt, groupAssRate);
+        const opRisk =
+          opSts.reduce((s, o) => s + EloEngine.ebAssassinRisk(o, groupAssRate), 0) /
+          Math.max(1, opSts.length);
+        return 0.5 * spyRisk + 0.5 * opRisk;
+      };
+
+      const rAssRisk = getTeamAssassinRisk(rSpySt, rOpSts);
+      const bAssRisk = getTeamAssassinRisk(bSpySt, bOpSts);
+
+      const rawX = [
         (rSpyEff.effElo - bSpyEff.effElo) / 100,
-        (rOpElo - bOpElo) / 100,
-        getChem(redSpy, redOps) - getChem(blueSpy, blueOps),
+        (rOpsAgg.agg - bOpsAgg.agg) / 100,
+        getSpyOpChem(redSpy, redOps) - getSpyOpChem(blueSpy, blueOps),
+        getOpOpChem(redOps) - getOpOpChem(blueOps),
         startingTeam === 'Red' ? 1 : -1,
-        getShrunkForm([redSpy, ...redOps]) - getShrunkForm([blueSpy, ...blueOps]),
+        getTeamForm([redSpy, ...redOps]) - getTeamForm([blueSpy, ...blueOps]),
+        (bAssRisk - rAssRisk) * 5,
+        redOps.length - blueOps.length,
       ];
 
-      let rawZ = 0;
-      for (let j = 0; j < 5; j++) rawZ += weights[j] * x[j];
+      const x = rawX.map((v, j) => v * gates[j]);
 
-      // Propagate lineup RD uncertainty into probability attenuation
+      let rawZ = 0;
+      for (let j = 0; j < NUM_FEATURES; j++) rawZ += weights[j] * x[j];
+
       const spyRDVar = rSpySt.spyRD * rSpySt.spyRD + bSpySt.spyRD * bSpySt.spyRD;
-      const opRDVar =
-        rOpSts.reduce((s, o) => s + o.opRD * o.opRD, 0) / Math.max(1, rOpSts.length * rOpSts.length) +
-        bOpSts.reduce((s, o) => s + o.opRD * o.opRD, 0) / Math.max(1, bOpSts.length * bOpSts.length);
+      const opRDVar = rOpsAgg.variance + bOpsAgg.variance;
 
       const lineupVar = computeLineupVariance(weights, spyRDVar, opRDVar);
       const { zAdj, kappa } = attenuateLogOdds(rawZ, lineupVar);
       const redProb = sigmoid(zAdj);
-      const unattenuatedRedProb = sigmoid(rawZ);
 
-      // Combine bootstrap model-weight variance + lineup RD variance for 95% CI
       let modelVar = 0.08;
       if (bootstrapWeights.length > 0) {
         const zVals = bootstrapWeights.map((bw) => {
           let bz = 0;
-          for (let j = 0; j < 5; j++) bz += bw[j] * x[j];
+          for (let j = 0; j < NUM_FEATURES; j++) bz += bw[j] * x[j];
           return bz * kappa;
         });
         const meanZ = zVals.reduce((a, b) => a + b, 0) / zVals.length;
@@ -256,19 +334,17 @@ export const MLPredictor = {
       const ciHigh = sigmoid(zAdj + 1.96 * totalStdZ);
       const ciHalf = Math.max(0.015, (ciHigh - ciLow) / 2);
 
-      // Average role reliability across both lineups (0–100%)
       const allRel = [
         rSpyEff.reliability,
         bSpyEff.reliability,
-        ...rOpEffList.map((e) => e.reliability),
-        ...bOpEffList.map((e) => e.reliability),
+        ...rOpsAgg.reliabilities,
+        ...bOpsAgg.reliabilities,
       ];
       const lineupConfidence = Math.round((allRel.reduce((a, b) => a + b, 0) / allRel.length) * 100);
 
       return {
         redProb,
         blueProb: 1 - redProb,
-        unattenuatedRedProb,
         ciLow,
         ciHigh,
         ciHalf,
@@ -277,6 +353,7 @@ export const MLPredictor = {
         contributions: FEATURE_NAMES.map((name, j) => ({
           name,
           val: weights[j] * x[j] * kappa,
+          gate: gates[j],
         })),
       };
     }
@@ -286,11 +363,14 @@ export const MLPredictor = {
       evalCount: bestEval.evalCount,
       bestLambda,
       phase,
+      gates,
+      activeSignals,
+      totalSignals: NUM_FEATURES,
       accuracy: bestEval.accuracy,
       brier: bestEval.brier,
       logLoss: bestEval.logLoss,
       eloBaseline: bestEval.elo,
-      weights,
+      weights: effectiveWeights,
       featureNames: FEATURE_NAMES,
       predict,
     };
