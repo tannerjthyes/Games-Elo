@@ -1,13 +1,12 @@
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
-  getDatabase,
   ref,
   onValue,
   set,
   update,
   remove,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
-import { FIREBASE_CONFIG, DB_ROOT, isFirebaseConfigured } from './firebase-config.js';
+import { DB_ROOT, isFirebaseConfigured } from './firebase-config.js';
+import { getFirebaseServices } from './firebase-client.js';
 import { createSampleSeason } from './seed-data.js';
 
 const LOCAL_CACHE_KEY = 'codenames_v2_cache';
@@ -108,8 +107,9 @@ export class DataStore {
 
   _initFirebase() {
     try {
-      const app = initializeApp(FIREBASE_CONFIG);
-      this.db = getDatabase(app);
+      const services = getFirebaseServices();
+      if (!services) throw new Error('Firebase not configured');
+      this.db = services.db;
 
       onValue(ref(this.db, '.info/connected'), (snap) => {
         this.status = snap.val() === true ? 'live' : 'offline';
@@ -147,6 +147,18 @@ export class DataStore {
     }
   }
 
+  async _safeWrite(fn) {
+    try {
+      return await fn();
+    } catch (err) {
+      const msg = String(err?.code || err?.message || '');
+      if (msg.includes('PERMISSION_DENIED') || msg.includes('permission_denied')) {
+        throw new Error('Editing is locked. Click "Unlock Editing" and enter the group passcode.');
+      }
+      throw err;
+    }
+  }
+
   async addPlayer(name) {
     const clean = name.trim();
     if (!clean) throw new Error('Player name cannot be empty.');
@@ -155,7 +167,7 @@ export class DataStore {
     }
     const player = { id: uid('p'), name: clean, createdAt: Date.now() };
     if (this.mode === 'firebase' && this.db) {
-      await set(ref(this.db, `${DB_ROOT}/players/${player.id}`), player);
+      await this._safeWrite(() => set(ref(this.db, `${DB_ROOT}/players/${player.id}`), player));
     } else {
       this.players.push(player);
       this.saveLocalCache();
@@ -168,7 +180,7 @@ export class DataStore {
     const clean = newName.trim();
     if (!clean) throw new Error('Name cannot be empty.');
     if (this.mode === 'firebase' && this.db) {
-      await update(ref(this.db, `${DB_ROOT}/players/${id}`), { name: clean });
+      await this._safeWrite(() => update(ref(this.db, `${DB_ROOT}/players/${id}`), { name: clean }));
     } else {
       this.players = this.players.map((p) => (p.id === id ? { ...p, name: clean } : p));
       this.saveLocalCache();
@@ -185,10 +197,10 @@ export class DataStore {
         m.blueOperatives.includes(id)
     );
     if (inUse) {
-      throw new Error('Cannot remove a player with logged matches. Rename them or edit/delete their matches first.');
+      throw new Error('Cannot remove a player with logged matches. Rename them or delete their matches first.');
     }
     if (this.mode === 'firebase' && this.db) {
-      await remove(ref(this.db, `${DB_ROOT}/players/${id}`));
+      await this._safeWrite(() => remove(ref(this.db, `${DB_ROOT}/players/${id}`)));
     } else {
       this.players = this.players.filter((p) => p.id !== id);
       this.saveLocalCache();
@@ -197,13 +209,9 @@ export class DataStore {
   }
 
   async addMatch(matchInput) {
-    const match = {
-      ...matchInput,
-      id: uid('m'),
-      createdAt: Date.now(),
-    };
+    const match = { ...matchInput, id: uid('m'), createdAt: Date.now() };
     if (this.mode === 'firebase' && this.db) {
-      await set(ref(this.db, `${DB_ROOT}/matches/${match.id}`), match);
+      await this._safeWrite(() => set(ref(this.db, `${DB_ROOT}/matches/${match.id}`), match));
     } else {
       this.matches.push(match);
       this.saveLocalCache();
@@ -214,14 +222,9 @@ export class DataStore {
 
   async updateMatch(id, matchInput) {
     const existing = this.matches.find((m) => m.id === id);
-    const updated = {
-      ...existing,
-      ...matchInput,
-      id,
-      updatedAt: Date.now(),
-    };
+    const updated = { ...existing, ...matchInput, id, updatedAt: Date.now() };
     if (this.mode === 'firebase' && this.db) {
-      await set(ref(this.db, `${DB_ROOT}/matches/${id}`), updated);
+      await this._safeWrite(() => set(ref(this.db, `${DB_ROOT}/matches/${id}`), updated));
     } else {
       this.matches = this.matches.map((m) => (m.id === id ? updated : m));
       this.saveLocalCache();
@@ -231,7 +234,7 @@ export class DataStore {
 
   async deleteMatch(id) {
     if (this.mode === 'firebase' && this.db) {
-      await remove(ref(this.db, `${DB_ROOT}/matches/${id}`));
+      await this._safeWrite(() => remove(ref(this.db, `${DB_ROOT}/matches/${id}`)));
     } else {
       this.matches = this.matches.filter((m) => m.id !== id);
       this.saveLocalCache();
@@ -242,10 +245,12 @@ export class DataStore {
   async seedSampleData() {
     const seed = createSampleSeason();
     if (this.mode === 'firebase' && this.db) {
-      await set(ref(this.db, DB_ROOT), {
-        players: listToMap(seed.players),
-        matches: listToMap(seed.matches),
-      });
+      await this._safeWrite(() =>
+        set(ref(this.db, DB_ROOT), {
+          players: listToMap(seed.players),
+          matches: listToMap(seed.matches),
+        })
+      );
     } else {
       this.players = seed.players;
       this.matches = seed.matches;
@@ -256,7 +261,7 @@ export class DataStore {
 
   async clearAllData() {
     if (this.mode === 'firebase' && this.db) {
-      await remove(ref(this.db, DB_ROOT));
+      await this._safeWrite(() => remove(ref(this.db, DB_ROOT)));
     } else {
       this.players = [];
       this.matches = [];
@@ -273,10 +278,12 @@ export class DataStore {
       throw new Error('JSON file does not contain valid players or matches.');
     }
     if (this.mode === 'firebase' && this.db) {
-      await set(ref(this.db, DB_ROOT), {
-        players: listToMap(players),
-        matches: listToMap(matches),
-      });
+      await this._safeWrite(() =>
+        set(ref(this.db, DB_ROOT), {
+          players: listToMap(players),
+          matches: listToMap(matches),
+        })
+      );
     } else {
       this.players = players;
       this.matches = matches;

@@ -8,8 +8,8 @@ export const FIREBASE_CONFIG = {
   appId: '1:1076980147251:web:4d82cafc5f396ea358af46',
 };
 
-/** Top-level namespace inside Realtime Database */
 export const DB_ROOT = 'codenames_v2';
+export const SESSIONS_ROOT = 'codenames_v2_sessions';
 
 export function isFirebaseConfigured() {
   return (

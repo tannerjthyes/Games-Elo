@@ -238,3 +238,38 @@ input, select {
 .toast.hidden { display: none; }
 
 .empty-state { text-align: center; padding: 28px; color: var(--muted); }
+
+.lock-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: rgba(234, 179, 8, 0.1);
+  border: 1px solid rgba(234, 179, 8, 0.45);
+  margin-bottom: 16px;
+}
+
+.auth-unlocked {
+  border-color: var(--green);
+  color: #86efac;
+}
+
+.auth-error {
+  margin-top: 8px;
+  color: #fca5a5;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.auth-error.hidden {
+  display: none;
+}
+
+.readonly-dim {
+  opacity: 0.55;
+  pointer-events: none;
+  user-select: none;
+}
