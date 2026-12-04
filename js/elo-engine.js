@@ -270,4 +270,291 @@ export const EloEngine = {
 
       const joint = computeJointExpected(
         stats[m.redSpy],
-        red
+        redOpStats,
+        stats[m.blueSpy],
+        blueOpStats
+      );
+
+      const rosterForm = (roster) =>
+        roster.reduce((s, p) => s + playerFormScore(stats[p]), 0) / Math.max(1, roster.length);
+
+      const redRisk = teamAssassinRisk(stats[m.redSpy], redOpStats, preGlobalAssassinRate);
+      const blueRisk = teamAssassinRisk(stats[m.blueSpy], blueOpStats, preGlobalAssassinRate);
+
+      mlTrainingRows.push({
+        matchId: m.id,
+        y: redWon ? 1 : 0,
+        spyEloDiff: (joint.rSpyEff - joint.bSpyEff) / 100,
+        opEloDiff: (joint.rOpsEff - joint.bOpsEff) / 100,
+        spyOpChemDiff:
+          teamSpyOpChem(m.redSpy, m.redOps, spyOpMap, stats) -
+          teamSpyOpChem(m.blueSpy, m.blueOps, spyOpMap, stats),
+        opOpChemDiff:
+          teamOpPairChem(m.redOps, opPairMap, stats) -
+          teamOpPairChem(m.blueOps, opPairMap, stats),
+        formDiff: rosterForm(redRoster) - rosterForm(blueRoster),
+        assassinSafetyDiff: (blueRisk - redRisk) * 10,
+        startAdv: m.startingTeam === 'Red' ? 1 : -1,
+        teamSizeDiff: m.redOps.length - m.blueOps.length,
+        spyRDVar: joint.rSpyRD * joint.rSpyRD + joint.bSpyRD * joint.bSpyRD,
+        opRDVar: joint.rOpsVar + joint.bOpsVar,
+        pureEloProb: joint.expRed,
+      });
+
+      if (redWon) redWins++;
+      else blueWins++;
+      if (m.winner === m.startingTeam) startWins++;
+      if (m.winType === 'Opponent Hit Assassin') assassinGames++;
+
+      const cardsLeft = Math.max(0, Math.min(8, Number(m.cardsRemaining) || 0));
+      const mov = movMultiplier(m.winType, cardsLeft);
+      const actualRed = redWon ? 1 : 0;
+      const surpriseRed = actualRed - joint.expRed;
+
+      const applySide = (roster, spy, ops, won, surprise, teamColor) => {
+        let sideSum = 0;
+        const normFormDelta = K_OVERALL * mov * surprise;
+
+        roster.forEach((p) => {
+          const st = stats[p];
+          const kOverall = dynamicK(K_OVERALL, st.overallRD);
+          const delta = Math.round(kOverall * mov * surprise);
+          sideSum += delta;
+
+          st.overallElo += delta;
+          st.overallRD = decayRD(st.overallRD, MIN_RD_OVERALL);
+          if (st.overallElo > st.peakElo) st.peakElo = st.overallElo;
+
+          if (won) {
+            st.wins++;
+            st.streak = st.streak >= 0 ? st.streak + 1 : 1;
+          } else {
+            st.losses++;
+            st.streak = st.streak <= 0 ? st.streak - 1 : -1;
+          }
+          st.recentResults.push(won ? 1 : 0);
+          st.recentFormDeltas.push(normFormDelta);
+          st.matchLog.push({
+            match: m,
+            team: teamColor,
+            role: p === spy ? 'Spymaster' : 'Operative',
+            won,
+            delta,
+          });
+        });
+
+        const spyStat = stats[spy];
+        spyStat.spyElo += Math.round(dynamicK(K_SPY, spyStat.spyRD) * mov * surprise);
+        spyStat.spyRD = decayRD(spyStat.spyRD, MIN_RD_ROLE);
+
+        ops.forEach((o) => {
+          const opStat = stats[o];
+          opStat.opElo += Math.round(dynamicK(K_OP, opStat.opRD) * mov * surprise);
+          opStat.opRD = decayRD(opStat.opRD, MIN_RD_ROLE);
+        });
+
+        if (won) {
+          spyStat.spyWins++;
+          ops.forEach((o) => stats[o].opWins++);
+        } else {
+          spyStat.spyLosses++;
+          ops.forEach((o) => stats[o].opLosses++);
+          if (m.winType === 'Opponent Hit Assassin') {
+            spyStat.assassinSpyLosses++;
+            ops.forEach((o) => stats[o].assassinOpLosses++);
+          }
+        }
+        return Math.round(sideSum / Math.max(1, roster.length));
+      };
+
+      const redDeltaAvg = applySide(redRoster, m.redSpy, m.redOps, redWon, surpriseRed, 'Red');
+      const blueDeltaAvg = applySide(blueRoster, m.blueSpy, m.blueOps, !redWon, -surpriseRed, 'Blue');
+
+      matchMeta[m.id] = {
+        redDelta: redDeltaAvg,
+        blueDelta: blueDeltaAvg,
+        movMult: mov,
+        expRedJoint: joint.expRed,
+      };
+
+      const winnerDelta = redWon ? redDeltaAvg : blueDeltaAvg;
+      if (!biggestUpset || winnerDelta > biggestUpset.delta) {
+        biggestUpset = { match: m, delta: winnerDelta, winner: m.winner };
+      }
+
+      allPlayers.forEach((p) => {
+        stats[p].historyOverall.push(stats[p].overallElo);
+        stats[p].historySpy.push(stats[p].spyElo);
+        stats[p].historyOp.push(stats[p].opElo);
+      });
+
+      const trackComp = (spy, ops, won) => {
+        const sOps = [...ops].sort();
+        const key = `${spy}::${sOps.join('+')}`;
+        if (!exactCompMap[key]) exactCompMap[key] = { key, spy, ops: sOps, games: 0, wins: 0, losses: 0, cardsSum: 0 };
+        exactCompMap[key].games++;
+        if (won) {
+          exactCompMap[key].wins++;
+          exactCompMap[key].cardsSum += cardsLeft;
+        } else {
+          exactCompMap[key].losses++;
+        }
+      };
+      trackComp(m.redSpy, m.redOps, redWon);
+      trackComp(m.blueSpy, m.blueOps, !redWon);
+
+      const trackSpyOp = (spy, ops, won) => {
+        ops.forEach((op) => {
+          const k = `${spy}→${op}`;
+          if (!spyOpMap[k]) spyOpMap[k] = { spy, op, games: 0, wins: 0, losses: 0 };
+          spyOpMap[k].games++;
+          if (won) spyOpMap[k].wins++;
+          else spyOpMap[k].losses++;
+        });
+      };
+      trackSpyOp(m.redSpy, m.redOps, redWon);
+      trackSpyOp(m.blueSpy, m.blueOps, !redWon);
+
+      const trackOpPairs = (ops, won) => {
+        for (let i = 0; i < ops.length; i++) {
+          for (let j = 0; j < ops.length; j++) {
+            if (i === j) continue;
+            const k = `${ops[i]}||${ops[j]}`;
+            if (!opPairMap[k]) opPairMap[k] = { a: ops[i], b: ops[j], games: 0, wins: 0, losses: 0 };
+            opPairMap[k].games++;
+            if (won) opPairMap[k].wins++;
+            else opPairMap[k].losses++;
+          }
+        }
+      };
+      trackOpPairs(m.redOps, redWon);
+      trackOpPairs(m.blueOps, !redWon);
+
+      const trackTeammates = (roster, won) => {
+        for (let i = 0; i < roster.length; i++) {
+          for (let j = 0; j < roster.length; j++) {
+            if (i === j) continue;
+            const k = `${roster[i]}||${roster[j]}`;
+            if (!teammateMap[k]) teammateMap[k] = { a: roster[i], b: roster[j], games: 0, wins: 0, losses: 0 };
+            teammateMap[k].games++;
+            if (won) teammateMap[k].wins++;
+            else teammateMap[k].losses++;
+          }
+        }
+      };
+      trackTeammates(redRoster, redWon);
+      trackTeammates(blueRoster, !redWon);
+
+      redRoster.forEach((r) => {
+        blueRoster.forEach((b) => {
+          const k1 = `${r}||${b}`;
+          const k2 = `${b}||${r}`;
+          if (!rivalMap[k1]) rivalMap[k1] = { a: r, b, games: 0, wins: 0, losses: 0 };
+          if (!rivalMap[k2]) rivalMap[k2] = { a: b, b: r, games: 0, wins: 0, losses: 0 };
+          rivalMap[k1].games++;
+          rivalMap[k2].games++;
+          if (redWon) {
+            rivalMap[k1].wins++;
+            rivalMap[k2].losses++;
+          } else {
+            rivalMap[k2].wins++;
+            rivalMap[k1].losses++;
+          }
+        });
+      });
+    });
+
+    const finalGlobalAssassinRate = (assassinGames + 1) / (2 * sorted.length + 10);
+
+    Object.values(stats).forEach((p) => {
+      p.games = p.wins + p.losses;
+      p.winPct = p.games ? (p.wins / p.games) * 100 : 0;
+      p.spyGames = p.spyWins + p.spyLosses;
+      p.spyWinPct = p.spyGames ? (p.spyWins / p.spyGames) * 100 : null;
+      p.opGames = p.opWins + p.opLosses;
+      p.opWinPct = p.opGames ? (p.opWins / p.opGames) * 100 : null;
+      p.roleDelta = p.spyWinPct !== null && p.opWinPct !== null ? p.spyWinPct - p.opWinPct : 0;
+      p.assassinLosses = p.assassinSpyLosses + p.assassinOpLosses;
+      p.assassinPct = p.games ? (p.assassinLosses / p.games) * 100 : 0;
+      p.regAssassinPct = playerAssassinRisk(p, finalGlobalAssassinRate) * 100;
+      p.formDelta5 = playerFormScore(p) * 25;
+
+      const effSpy = effectiveRoleElo(p, 'spy');
+      const effOp = effectiveRoleElo(p, 'op');
+      p.effSpyElo = Math.round(effSpy.effElo);
+      p.effOpElo = Math.round(effOp.effElo);
+      p.spyReliability = Math.round(effSpy.reliability * 100);
+      p.opReliability = Math.round(effOp.reliability * 100);
+      p.overallRD = Math.round(p.overallRD);
+      p.spyRD = Math.round(p.spyRD);
+      p.opRD = Math.round(p.opRD);
+
+      if (p.games < 3) {
+        p.archetype = { label: 'Rookie', cls: 'bg-slate-800 text-slate-300 border-slate-600/40' };
+      } else if (p.assassinPct >= 22) {
+        p.archetype = { label: 'Assassin Magnet', cls: 'assassin-badge' };
+      } else if (p.spyWinPct !== null && p.opWinPct !== null && p.spyWinPct >= 58 && p.opWinPct >= 58) {
+        p.archetype = { label: 'Two-Way Elite', cls: 'gold-badge' };
+      } else if (p.spyWinPct !== null && p.roleDelta >= 15 && p.spyWinPct >= 55) {
+        p.archetype = { label: 'Mastermind', cls: 'bg-purple-500/15 text-purple-300 border-purple-500/35' };
+      } else if (p.opWinPct !== null && p.roleDelta <= -15 && p.opWinPct >= 55) {
+        p.archetype = { label: 'Field Ace', cls: 'bg-emeraldOk/15 text-emeraldOk border-emeraldOk/35' };
+      } else if (p.winPct >= 52) {
+        p.archetype = { label: 'Clutch Veteran', cls: 'bg-blueAgent/15 text-blue-300 border-blueAgent/35' };
+      } else {
+        p.archetype = { label: 'Wildcard', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' };
+      }
+    });
+
+    const spyOpPairs = Object.values(spyOpMap)
+      .map((pair) => {
+        const winPct = (pair.wins / pair.games) * 100;
+        const sBase = stats[pair.spy]?.spyWinPct ?? 50;
+        const oBase = stats[pair.op]?.opWinPct ?? 50;
+        const baseline = (sBase + oBase) / 2;
+        return { ...pair, winPct, baseline, synergyLift: winPct - baseline };
+      })
+      .sort((a, b) => b.synergyLift - a.synergyLift || b.games - a.games);
+
+    const exactComps = Object.values(exactCompMap)
+      .map((c) => {
+        const winPct = (c.wins / c.games) * 100;
+        const sBase = stats[c.spy]?.spyWinPct ?? 50;
+        const oBase = c.ops.reduce((s, o) => s + (stats[o]?.opWinPct ?? 50), 0) / Math.max(1, c.ops.length);
+        const baseline = (sBase + oBase) / 2;
+        return {
+          ...c,
+          winPct,
+          avgCardsLeft: c.wins > 0 ? c.cardsSum / c.wins : 0,
+          synergyLift: winPct - baseline,
+        };
+      })
+      .sort((a, b) => b.winPct - a.winPct || b.games - a.games);
+
+    const sessions = Array.from(new Set(sorted.map((m) => m.session || 'Unassigned')));
+
+    return {
+      allPlayers,
+      stats,
+      sortedMatches: sorted,
+      matchMeta,
+      spyOpMap,
+      spyOpPairs,
+      opPairMap,
+      teammateMap,
+      rivalMap,
+      exactComps,
+      mlTrainingRows,
+      sessions,
+      summary: {
+        total: sorted.length,
+        redWins,
+        blueWins,
+        startWins,
+        assassinGames,
+        globalAssassinRate: finalGlobalAssassinRate,
+        biggestUpset,
+      },
+    };
+  },
+};
