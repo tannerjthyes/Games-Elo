@@ -2,22 +2,27 @@ import {
   ref,
   onValue,
   set,
-  update,
   remove,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
 import { DB_ROOT, isFirebaseConfigured } from './firebase-config.js';
 import { getFirebaseServices } from './firebase-client.js';
 import { createSampleSeason } from './seed-data.js';
 
-const LOCAL_CACHE_KEY = 'codenames_v2_cache';
+const LOCAL_CACHE_KEY = 'codenames_intel_v2_cache';
+const COLORS = [
+  '#f59e0b', '#ef4444', '#3b82f6', '#10b981', '#a855f7',
+  '#ec4899', '#06b6d4', '#84cc16', '#f97316', '#6366f1',
+];
 
 function uid(prefix) {
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
-function mapToList(obj) {
-  if (!obj || typeof obj !== 'object') return [];
-  return Object.values(obj).filter(Boolean);
+function toArray(val) {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.filter(Boolean);
+  if (typeof val === 'object') return Object.values(val).filter(Boolean);
+  return [];
 }
 
 function listToMap(list) {
@@ -28,6 +33,52 @@ function listToMap(list) {
   return out;
 }
 
+function normalizeTeam(val) {
+  return String(val || '').toLowerCase() === 'blue' ? 'Blue' : 'Red';
+}
+
+function normalizeWinType(val) {
+  const s = String(val || '').toLowerCase();
+  if (s.includes('assassin')) return 'Opponent Hit Assassin';
+  if (s.includes('assist')) return 'Accidental Assist';
+  return 'Cleared Board';
+}
+
+function normalizePayload(raw) {
+  const rawPlayers = toArray(raw?.players);
+  const idToName = {};
+  const players = [];
+
+  for (const p of rawPlayers) {
+    if (typeof p === 'string') {
+      if (p.trim() && !players.includes(p.trim())) players.push(p.trim());
+    } else if (p && typeof p === 'object' && p.name) {
+      if (p.id) idToName[p.id] = p.name;
+      if (!players.includes(p.name)) players.push(p.name);
+    }
+  }
+
+  const resolve = (v) => idToName[v] || v;
+
+  const matches = toArray(raw?.matches).map((m, idx) => ({
+    id: m.id || `g_${idx + 1}`,
+    session: m.session || (m.week ? `Week ${m.week}` : 'Weekly Session'),
+    date: m.date || new Date().toISOString().split('T')[0],
+    startingTeam: normalizeTeam(m.startingTeam),
+    winner: normalizeTeam(m.winner),
+    winType: normalizeWinType(m.winType),
+    cardsRemaining: Number(m.cardsRemaining) || 0,
+    redSpy: resolve(m.redSpy || m.redSpymaster),
+    redOps: toArray(m.redOps || m.redOperatives).map(resolve),
+    blueSpy: resolve(m.blueSpy || m.blueSpymaster),
+    blueOps: toArray(m.blueOps || m.blueOperatives).map(resolve),
+    note: m.note ?? m.notes ?? '',
+    createdAt: Number(m.createdAt) || idx + 1,
+  }));
+
+  return { players, matches };
+}
+
 export class DataStore {
   constructor() {
     this.players = [];
@@ -36,6 +87,10 @@ export class DataStore {
     this.status = this.mode === 'firebase' ? 'connecting' : 'local';
     this.listeners = new Set();
     this.db = null;
+  }
+
+  getColor(idx) {
+    return COLORS[idx % COLORS.length];
   }
 
   subscribe(listener) {
@@ -50,7 +105,7 @@ export class DataStore {
 
   getState() {
     return {
-      players: [...this.players].sort((a, b) => a.name.localeCompare(b.name)),
+      players: [...this.players],
       matches: [...this.matches].sort((a, b) => {
         if (a.date !== b.date) return a.date.localeCompare(b.date);
         return (a.createdAt || 0) - (b.createdAt || 0);
@@ -75,16 +130,13 @@ export class DataStore {
     try {
       const raw = localStorage.getItem(LOCAL_CACHE_KEY);
       if (!raw) return false;
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed.players) && Array.isArray(parsed.matches)) {
-        this.players = parsed.players;
-        this.matches = parsed.matches;
-        return true;
-      }
+      const norm = normalizePayload(JSON.parse(raw));
+      this.players = norm.players;
+      this.matches = norm.matches;
+      return true;
     } catch {
       return false;
     }
-    return false;
   }
 
   init() {
@@ -119,17 +171,9 @@ export class DataStore {
       onValue(
         ref(this.db, DB_ROOT),
         (snap) => {
-          const val = snap.val() || {};
-          this.players = mapToList(val.players);
-          this.matches = mapToList(val.matches).map((m) => ({
-            ...m,
-            redOperatives: Array.isArray(m.redOperatives)
-              ? m.redOperatives
-              : mapToList(m.redOperatives),
-            blueOperatives: Array.isArray(m.blueOperatives)
-              ? m.blueOperatives
-              : mapToList(m.blueOperatives),
-          }));
+          const norm = normalizePayload(snap.val() || {});
+          this.players = norm.players;
+          this.matches = norm.matches;
           this.saveLocalCache();
           this.emit();
         },
@@ -140,7 +184,7 @@ export class DataStore {
         }
       );
     } catch (err) {
-      console.error('Firebase init failed, falling back to localStorage:', err);
+      console.error('Firebase init failed, falling back to local mode:', err);
       this.mode = 'local';
       this.status = 'local';
       this.emit();
@@ -161,55 +205,69 @@ export class DataStore {
 
   async addPlayer(name) {
     const clean = name.trim();
-    if (!clean) throw new Error('Player name cannot be empty.');
-    if (this.players.some((p) => p.name.toLowerCase() === clean.toLowerCase())) {
-      throw new Error(`"${clean}" already exists.`);
+    if (!clean) throw new Error('Agent name cannot be empty.');
+    if (this.players.some((p) => p.toLowerCase() === clean.toLowerCase())) {
+      throw new Error(`Agent "${clean}" already exists.`);
     }
-    const player = { id: uid('p'), name: clean, createdAt: Date.now() };
+    const nextPlayers = [...this.players, clean];
     if (this.mode === 'firebase' && this.db) {
-      await this._safeWrite(() => set(ref(this.db, `${DB_ROOT}/players/${player.id}`), player));
+      await this._safeWrite(() => set(ref(this.db, `${DB_ROOT}/players`), nextPlayers));
     } else {
-      this.players.push(player);
+      this.players = nextPlayers;
       this.saveLocalCache();
       this.emit();
     }
-    return player;
   }
 
-  async renamePlayer(id, newName) {
+  async renamePlayer(oldName, newName) {
     const clean = newName.trim();
     if (!clean) throw new Error('Name cannot be empty.');
+    if (clean === oldName) return;
+    if (this.players.some((p) => p.toLowerCase() === clean.toLowerCase())) {
+      throw new Error(`Agent "${clean}" already exists.`);
+    }
+
+    const nextPlayers = this.players.map((p) => (p === oldName ? clean : p));
+    const nextMatches = this.matches.map((m) => ({
+      ...m,
+      redSpy: m.redSpy === oldName ? clean : m.redSpy,
+      blueSpy: m.blueSpy === oldName ? clean : m.blueSpy,
+      redOps: m.redOps.map((o) => (o === oldName ? clean : o)),
+      blueOps: m.blueOps.map((o) => (o === oldName ? clean : o)),
+    }));
+
     if (this.mode === 'firebase' && this.db) {
-      await this._safeWrite(() => update(ref(this.db, `${DB_ROOT}/players/${id}`), { name: clean }));
+      await this._safeWrite(() =>
+        set(ref(this.db, DB_ROOT), {
+          players: nextPlayers,
+          matches: listToMap(nextMatches),
+        })
+      );
     } else {
-      this.players = this.players.map((p) => (p.id === id ? { ...p, name: clean } : p));
+      this.players = nextPlayers;
+      this.matches = nextMatches;
       this.saveLocalCache();
       this.emit();
     }
   }
 
-  async deletePlayer(id) {
-    const inUse = this.matches.some(
-      (m) =>
-        m.redSpymaster === id ||
-        m.blueSpymaster === id ||
-        m.redOperatives.includes(id) ||
-        m.blueOperatives.includes(id)
-    );
-    if (inUse) {
-      throw new Error('Cannot remove a player with logged matches. Rename them or delete their matches first.');
-    }
+  async removePlayer(name) {
+    const nextPlayers = this.players.filter((p) => p !== name);
     if (this.mode === 'firebase' && this.db) {
-      await this._safeWrite(() => remove(ref(this.db, `${DB_ROOT}/players/${id}`)));
+      await this._safeWrite(() => set(ref(this.db, `${DB_ROOT}/players`), nextPlayers));
     } else {
-      this.players = this.players.filter((p) => p.id !== id);
+      this.players = nextPlayers;
       this.saveLocalCache();
       this.emit();
     }
   }
 
   async addMatch(matchInput) {
-    const match = { ...matchInput, id: uid('m'), createdAt: Date.now() };
+    const match = {
+      ...matchInput,
+      id: uid('g'),
+      createdAt: Date.now(),
+    };
     if (this.mode === 'firebase' && this.db) {
       await this._safeWrite(() => set(ref(this.db, `${DB_ROOT}/matches/${match.id}`), match));
     } else {
@@ -222,7 +280,12 @@ export class DataStore {
 
   async updateMatch(id, matchInput) {
     const existing = this.matches.find((m) => m.id === id);
-    const updated = { ...existing, ...matchInput, id, updatedAt: Date.now() };
+    const updated = {
+      ...existing,
+      ...matchInput,
+      id,
+      createdAt: existing?.createdAt || Date.now(),
+    };
     if (this.mode === 'firebase' && this.db) {
       await this._safeWrite(() => set(ref(this.db, `${DB_ROOT}/matches/${id}`), updated));
     } else {
@@ -242,12 +305,12 @@ export class DataStore {
     }
   }
 
-  async seedSampleData() {
+  async loadSample() {
     const seed = createSampleSeason();
     if (this.mode === 'firebase' && this.db) {
       await this._safeWrite(() =>
         set(ref(this.db, DB_ROOT), {
-          players: listToMap(seed.players),
+          players: seed.players,
           matches: listToMap(seed.matches),
         })
       );
@@ -259,11 +322,10 @@ export class DataStore {
     }
   }
 
-  async clearAllData() {
+  async clearMatches() {
     if (this.mode === 'firebase' && this.db) {
-      await this._safeWrite(() => remove(ref(this.db, DB_ROOT)));
+      await this._safeWrite(() => remove(ref(this.db, `${DB_ROOT}/matches`)));
     } else {
-      this.players = [];
       this.matches = [];
       this.saveLocalCache();
       this.emit();
@@ -272,24 +334,24 @@ export class DataStore {
 
   async importJson(rawText) {
     const parsed = JSON.parse(rawText);
-    const players = Array.isArray(parsed.players) ? parsed.players : mapToList(parsed.players);
-    const matches = Array.isArray(parsed.matches) ? parsed.matches : mapToList(parsed.matches);
-    if (!players.length && !matches.length) {
-      throw new Error('JSON file does not contain valid players or matches.');
+    const norm = normalizePayload(parsed);
+    if (!norm.players.length && !norm.matches.length) {
+      throw new Error('JSON backup does not contain valid players or matches.');
     }
     if (this.mode === 'firebase' && this.db) {
       await this._safeWrite(() =>
         set(ref(this.db, DB_ROOT), {
-          players: listToMap(players),
-          matches: listToMap(matches),
+          players: norm.players,
+          matches: listToMap(norm.matches),
         })
       );
     } else {
-      this.players = players;
-      this.matches = matches;
+      this.players = norm.players;
+      this.matches = norm.matches;
       this.saveLocalCache();
       this.emit();
     }
+    return norm;
   }
 
   exportJson() {
@@ -297,29 +359,25 @@ export class DataStore {
   }
 
   exportCsv() {
-    const nameMap = Object.fromEntries(this.players.map((p) => [p.id, p.name]));
-    const header = [
-      'id', 'week', 'date', 'startingTeam', 'winner', 'winType', 'cardsRemaining',
-      'redSpymaster', 'redOperatives', 'blueSpymaster', 'blueOperatives', 'notes',
-    ];
-    const rows = this.getState().matches.map((m) =>
-      [
-        m.id,
-        m.week,
-        m.date,
-        m.startingTeam,
-        m.winner,
-        m.winType,
-        m.cardsRemaining,
-        nameMap[m.redSpymaster] || m.redSpymaster,
-        m.redOperatives.map((id) => nameMap[id] || id).join(' | '),
-        nameMap[m.blueSpymaster] || m.blueSpymaster,
-        m.blueOperatives.map((id) => nameMap[id] || id).join(' | '),
-        (m.notes || '').replace(/"/g, '""'),
-      ]
-        .map((cell) => `"${cell}"`)
-        .join(',')
-    );
-    return [header.join(','), ...rows].join('\n');
+    const header = 'id,session,date,startingTeam,winner,winType,cardsRemaining,redSpy,redOps,blueSpy,blueOps,note\n';
+    const rows = this.getState().matches
+      .map((m) =>
+        [
+          m.id,
+          m.session,
+          m.date,
+          m.startingTeam,
+          m.winner,
+          m.winType,
+          m.cardsRemaining,
+          m.redSpy,
+          m.redOps.join('|'),
+          m.blueSpy,
+          m.blueOps.join('|'),
+          `"${(m.note || '').replace(/"/g, '""')}"`,
+        ].join(',')
+      )
+      .join('\n');
+    return header + rows;
   }
 }

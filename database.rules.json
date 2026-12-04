@@ -14,13 +14,13 @@
       ".read": true,
       ".write": "auth != null && root.child('codenames_v2_secret/passcode').isString() && root.child('codenames_v2_sessions').child(auth.uid).child('pin').val() === root.child('codenames_v2_secret/passcode').val()",
       "players": {
-        "$playerId": {
-          ".validate": "newData.hasChildren(['id', 'name']) && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 40"
+        "$idx": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30"
         }
       },
       "matches": {
         "$matchId": {
-          ".validate": "newData.hasChildren(['id', 'week', 'date', 'startingTeam', 'winner', 'winType', 'redSpymaster', 'redOperatives', 'blueSpymaster', 'blueOperatives']) && (newData.child('winner').val() === 'red' || newData.child('winner').val() === 'blue') && (newData.child('winType').val() === 'normal' || newData.child('winType').val() === 'assassin')"
+          ".validate": "newData.hasChildren(['id', 'session', 'date', 'startingTeam', 'winner', 'winType', 'redSpy', 'redOps', 'blueSpy', 'blueOps']) && (newData.child('winner').val() === 'Red' || newData.child('winner').val() === 'Blue') && (newData.child('startingTeam').val() === 'Red' || newData.child('startingTeam').val() === 'Blue') && (newData.child('winType').val() === 'Cleared Board' || newData.child('winType').val() === 'Opponent Hit Assassin' || newData.child('winType').val() === 'Accidental Assist')"
         }
       }
     }

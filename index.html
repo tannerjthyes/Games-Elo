@@ -1,94 +1,705 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Codenames Intelligence &amp; Analytics Dashboard</title>
+  <title>CODENAMES // Intelligence &amp; Analytics Dashboard v2</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Space Grotesk', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: '#0b0f14',
+            surface: '#131922',
+            surfaceElev: '#19222e',
+            redAgent: '#ef4444',
+            blueAgent: '#3b82f6',
+            goldIntel: '#f59e0b',
+            emeraldOk: '#10b981',
+            assassin: '#1e242b',
+          },
+        },
+      },
+    };
+  </script>
+
   <link rel="stylesheet" href="./styles/main.css" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
 </head>
-<body>
-  <div class="app-shell">
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-badge">CN</div>
+<body class="min-h-screen flex flex-col antialiased selection:bg-goldIntel selection:text-obsidian">
+
+  <!-- Toast Stack -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Confirmation / Rename Modal -->
+  <div id="confirm-modal" class="fixed inset-0 z-[65] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="glass-card rounded-2xl max-w-md w-full p-6 border border-slate-600/40">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-10 h-10 rounded-xl bg-redAgent/15 border border-redAgent/40 flex items-center justify-center text-redAgent shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        </div>
         <div>
-          <h1>Codenames Elo</h1>
-          <p class="subtitle">We Stand With Jensen Huang</p>
+          <h3 id="confirm-title" class="font-display font-bold text-lg text-white">Confirm Operation</h3>
+          <p class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Tactical Override</p>
         </div>
       </div>
-      <div class="topbar-actions">
-        <div id="sync-status" class="sync-pill sync-local">
-          <span class="dot"></span>
-          <span id="sync-status-text">Initializing...</span>
-        </div>
-        <button id="auth-toggle-btn" class="btn">Unlock Editing</button>
-        <button id="quick-log-btn" class="btn btn-primary">+ Log Match</button>
+      <div id="confirm-message" class="text-sm text-slate-300 mb-6 leading-relaxed"></div>
+      <div class="flex justify-end gap-2.5">
+        <button id="confirm-cancel" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition">Cancel</button>
+        <button id="confirm-ok" type="button" class="px-4 py-2 rounded-xl bg-redAgent hover:bg-red-600 text-white text-xs font-semibold transition">Confirm</button>
       </div>
-    </header>
-
-    <nav class="tab-bar" role="tablist">
-      <button class="tab-btn active" data-tab="overview">Overview &amp; Leaderboard</button>
-      <button class="tab-btn" data-tab="matrix">Compositions &amp; Matrix</button>
-      <button class="tab-btn" data-tab="predictor">Predictor &amp; Balancer</button>
-      <button class="tab-btn" data-tab="history">Match History &amp; Recaps</button>
-      <button class="tab-btn" data-tab="logger">Log Match &amp; Data</button>
-    </nav>
-
-    <main>
-      <section id="tab-overview" class="tab-panel active"></section>
-      <section id="tab-matrix" class="tab-panel"></section>
-      <section id="tab-predictor" class="tab-panel"></section>
-      <section id="tab-history" class="tab-panel"></section>
-      <section id="tab-logger" class="tab-panel"></section>
-    </main>
-  </div>
-
-  <!-- Player Dossier Modal -->
-  <div id="dossier-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <div class="modal-header">
-        <div>
-          <span id="dossier-archetype" class="badge"></span>
-          <h2 id="dossier-name">Agent Dossier</h2>
-        </div>
-        <button id="dossier-close" class="btn btn-ghost">Close</button>
-      </div>
-      <div id="dossier-body" class="modal-body"></div>
     </div>
   </div>
 
   <!-- Group Passcode Modal -->
-  <div id="passcode-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card" style="max-width:420px">
-      <div class="modal-header">
+  <div id="passcode-modal" class="fixed inset-0 z-[66] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4" role="dialog" aria-modal="true">
+    <div class="glass-card rounded-2xl max-w-md w-full p-6 border border-goldIntel/40">
+      <div class="flex items-start justify-between gap-3 mb-3">
         <div>
-          <span class="badge badge-gold">Group Write Access</span>
-          <h2>Unlock Editing</h2>
+          <span class="px-2 py-0.5 rounded text-[10px] font-mono uppercase gold-badge">Group Write Access</span>
+          <h3 class="font-display font-bold text-xl text-white mt-1.5">Unlock Editing</h3>
         </div>
-        <button id="passcode-close" class="btn btn-ghost">Close</button>
+        <button id="passcode-close" type="button" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition" aria-label="Close">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
       </div>
-      <p class="card-sub" style="margin-bottom:14px">
-        Anyone can browse stats and run predictions. Enter your group passcode once on this device to log or edit matches.
+      <p class="text-xs text-slate-400 leading-relaxed mb-4">
+        Anyone can browse stats and run predictions. Enter your group passcode once on this device to log, edit, or manage matches.
       </p>
-      <form id="passcode-form">
-        <div class="field">
-          <label for="passcode-input">Group Passcode</label>
-          <input id="passcode-input" type="password" autocomplete="current-password" placeholder="Enter passcode..." required />
+      <form id="passcode-form" class="space-y-4">
+        <div>
+          <label for="passcode-input" class="block text-[10px] font-mono uppercase text-slate-400 mb-1">Group Passcode</label>
+          <input id="passcode-input" type="password" autocomplete="current-password" placeholder="Enter group passcode..." required class="w-full bg-obsidian border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-goldIntel" />
+          <div id="passcode-error" class="hidden mt-2 text-xs font-mono text-redAgent"></div>
         </div>
-        <div id="passcode-error" class="auth-error hidden"></div>
-        <div style="margin-top:14px;display:flex;gap:10px;justify-content:flex-end">
-          <button type="button" id="passcode-cancel" class="btn">Cancel</button>
-          <button type="submit" id="passcode-submit" class="btn btn-primary">Unlock</button>
+        <div class="flex justify-end gap-2.5">
+          <button id="passcode-cancel" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition">Cancel</button>
+          <button id="passcode-submit" type="submit" class="px-4 py-2 rounded-xl bg-goldIntel hover:bg-amber-400 text-obsidian text-xs font-bold transition">Unlock</button>
         </div>
       </form>
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <!-- Player Dossier Slide-Over Drawer -->
+  <div id="dossier-modal" class="fixed inset-0 z-[60] hidden items-center justify-end bg-black/75 backdrop-blur-sm">
+    <div class="w-full max-w-2xl h-full bg-[#0e141c] border-l border-slate-700/60 shadow-2xl overflow-y-auto p-5 sm:p-7 space-y-6">
+      <div class="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
+        <div class="flex items-center gap-3.5">
+          <div id="dossier-avatar" class="w-12 h-12 rounded-2xl flex items-center justify-center font-display font-bold text-xl text-obsidian shadow-lg">A</div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 id="dossier-name" class="font-display font-bold text-2xl text-white">Agent</h2>
+              <span id="dossier-archetype" class="px-2.5 py-0.5 rounded-lg text-xs font-mono border">Archetype</span>
+            </div>
+            <p id="dossier-subtitle" class="text-xs font-mono text-slate-400 mt-0.5">0 Games • Peak Elo 1200</p>
+          </div>
+        </div>
+        <button id="dossier-close" type="button" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition" aria-label="Close Dossier">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3">
+        <div class="glass-card rounded-xl p-3.5">
+          <div class="text-[10px] font-mono uppercase text-slate-400">Overall Elo</div>
+          <div id="dossier-elo-overall" class="text-2xl font-mono font-bold text-goldIntel mt-1">1200</div>
+          <div id="dossier-rec-overall" class="text-[11px] font-mono text-slate-400 mt-0.5">0W-0L</div>
+        </div>
+        <div class="glass-card rounded-xl p-3.5">
+          <div class="text-[10px] font-mono uppercase text-slate-400">Spymaster Elo</div>
+          <div id="dossier-elo-spy" class="text-2xl font-mono font-bold text-purple-300 mt-1">1200</div>
+          <div id="dossier-rec-spy" class="text-[11px] font-mono text-slate-400 mt-0.5">0W-0L</div>
+        </div>
+        <div class="glass-card rounded-xl p-3.5">
+          <div class="text-[10px] font-mono uppercase text-slate-400">Operative Elo</div>
+          <div id="dossier-elo-op" class="text-2xl font-mono font-bold text-blueAgent mt-1">1200</div>
+          <div id="dossier-rec-op" class="text-[11px] font-mono text-slate-400 mt-0.5">0W-0L</div>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-xl p-4 space-y-2.5">
+        <div class="flex justify-between text-xs font-mono">
+          <span class="text-purple-300">Spymaster Win %: <strong id="dossier-spy-pct">—</strong></span>
+          <span class="text-blueAgent">Operative Win %: <strong id="dossier-op-pct">—</strong></span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="h-2.5 rounded-full bg-slate-800 overflow-hidden">
+            <div id="dossier-spy-bar" class="h-full bg-purple-400 rounded-full transition-all" style="width: 0%"></div>
+          </div>
+          <div class="h-2.5 rounded-full bg-slate-800 overflow-hidden">
+            <div id="dossier-op-bar" class="h-full bg-blueAgent rounded-full transition-all" style="width: 0%"></div>
+          </div>
+        </div>
+        <div id="dossier-assassin-telemetry" class="pt-2 border-t border-slate-800 flex flex-wrap justify-between gap-2 text-xs font-mono text-slate-400"></div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="dossier-chemistry-grid"></div>
+
+      <div class="glass-card rounded-xl p-4">
+        <div class="text-xs font-mono uppercase text-slate-400 mb-2">Personal Overall Elo Trajectory</div>
+        <div class="h-44 w-full relative">
+          <canvas id="dossierEloChart"></canvas>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <div class="text-xs font-mono uppercase text-slate-400">Recent Operations</div>
+        <div id="dossier-recent-matches" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Header & 5-Tab Navigation -->
+  <header class="sticky top-0 z-40 bg-obsidian/95 backdrop-blur-md border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-redAgent via-slate-800 to-blueAgent p-[1.5px] shadow-lg shrink-0">
+            <div class="w-full h-full rounded-[10px] bg-surface flex items-center justify-center">
+              <svg class="w-5 h-5 text-goldIntel" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+            </div>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-display font-bold text-lg tracking-wider text-white">CODENAMES</span>
+              <span class="px-2 py-0.5 text-[10px] font-mono uppercase tracking-widest rounded-md gold-badge">INTEL v2</span>
+            </div>
+            <p class="text-[11px] text-slate-400">Dual Role Elo • Chemistry Matrix • L2 Logistic ML Predictor</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="sync-status" class="sync-pill sync-local px-3 py-1.5 rounded-xl bg-surface border border-slate-700/80 text-[11px] font-mono text-slate-300 flex items-center gap-2">
+            <span class="sync-dot"></span>
+            <span id="sync-status-text">Initializing...</span>
+          </div>
+          <button id="auth-toggle-btn" type="button" class="px-3 py-1.5 rounded-xl bg-surfaceElev hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition">
+            Unlock Editing
+          </button>
+          <button id="quick-log-btn" type="button" class="px-3.5 py-1.5 rounded-xl bg-goldIntel hover:bg-amber-400 text-obsidian font-bold text-xs shadow transition">
+            + Log Game
+          </button>
+        </div>
+      </div>
+
+      <nav class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar" aria-label="Primary Tabs">
+        <button data-tab="overview" type="button" class="nav-btn px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition">1. Overview &amp; Leaderboard</button>
+        <button data-tab="chemistry" type="button" class="nav-btn px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition">2. Compositions &amp; Matrix</button>
+        <button data-tab="predictor" type="button" class="nav-btn px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition">3. Predictor &amp; Balancer</button>
+        <button data-tab="history" type="button" class="nav-btn px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition">4. Match History</button>
+        <button data-tab="log" type="button" class="nav-btn px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition">5. Log Match &amp; Data</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- TAB 1: OVERVIEW & LEADERBOARD -->
+    <section id="tab-overview" class="tab-panel space-y-6">
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-[10px] font-mono uppercase text-slate-400">Total Games</div>
+          <div id="kpi-games" class="text-2xl font-mono font-bold text-white mt-1">0</div>
+          <div id="kpi-sessions" class="text-[11px] text-slate-400 mt-0.5">0 Sessions</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-[10px] font-mono uppercase text-slate-400">Red vs Blue / 9w</div>
+          <div id="kpi-side-split" class="text-base font-mono font-bold mt-1">
+            <span class="text-redAgent">50%</span> <span class="text-slate-600">/</span> <span class="text-blueAgent">50%</span>
+          </div>
+          <div id="kpi-start-win" class="text-[11px] font-mono text-goldIntel mt-0.5">9-Word Win: 50%</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-[10px] font-mono uppercase text-slate-400">Assassin Rate</div>
+          <div id="kpi-assassin" class="text-2xl font-mono font-bold text-slate-200 mt-1">0%</div>
+          <div id="kpi-assassin-count" class="text-[11px] text-slate-400 mt-0.5">0 triggers</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-[10px] font-mono uppercase text-slate-400">#1 Overall Elo</div>
+          <div id="kpi-top-overall" class="text-lg font-display font-bold text-goldIntel mt-1 truncate">—</div>
+          <div id="kpi-top-overall-val" class="text-[11px] font-mono text-emeraldOk mt-0.5">1200 Elo</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-[10px] font-mono uppercase text-slate-400">#1 Spymaster</div>
+          <div id="kpi-top-spy" class="text-lg font-display font-bold text-purple-300 mt-1 truncate">—</div>
+          <div id="kpi-top-spy-val" class="text-[11px] font-mono text-slate-300 mt-0.5">1200 Elo</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-[10px] font-mono uppercase text-slate-400">ML Engine</div>
+          <div id="kpi-ml-phase" class="text-lg font-display font-bold text-emeraldOk mt-1">Calibrating</div>
+          <div id="kpi-ml-acc" class="text-[11px] font-mono text-slate-300 mt-0.5">Acc: —</div>
+        </div>
+      </div>
+
+      <div id="superlatives-strip" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"></div>
+
+      <div class="glass-card rounded-2xl overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="font-display font-bold text-lg text-white">Agent Intelligence Leaderboard</h2>
+            <p class="text-xs text-slate-400">Click any agent name to open their full Dossier. Margin-aware dual Elo (Base 1200).</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs font-mono">
+            <span class="text-slate-400">Sort:</span>
+            <select id="lb-sort-select" class="bg-obsidian border border-slate-700 rounded-xl px-3 py-1.5 text-slate-200 focus:outline-none focus:border-goldIntel">
+              <option value="overallElo">Overall Elo</option>
+              <option value="spyElo">Spymaster Elo</option>
+              <option value="opElo">Operative Elo</option>
+              <option value="winPct">Overall Win %</option>
+              <option value="roleDelta">Role Split Delta</option>
+              <option value="assassinPct">Assassin Loss %</option>
+            </select>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-obsidian/70 border-b border-slate-800 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                <th class="py-3 px-3.5">Rk</th>
+                <th class="py-3 px-3.5 cursor-pointer hover:text-goldIntel" data-sort="name">Agent</th>
+                <th class="py-3 px-3.5 cursor-pointer hover:text-goldIntel" data-sort="overallElo">Overall Elo</th>
+                <th class="py-3 px-3.5 cursor-pointer hover:text-goldIntel" data-sort="spyElo">Spymaster</th>
+                <th class="py-3 px-3.5 cursor-pointer hover:text-goldIntel" data-sort="opElo">Operative</th>
+                <th class="py-3 px-3.5 cursor-pointer hover:text-goldIntel" data-sort="roleDelta">Spy vs Op Δ</th>
+                <th class="py-3 px-3.5 cursor-pointer hover:text-goldIntel" data-sort="assassinPct">Assassin %</th>
+                <th class="py-3 px-3.5">Streak</th>
+                <th class="py-3 px-3.5">Archetype</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboard-tbody" class="divide-y divide-slate-800/80 text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="glass-card rounded-2xl p-5 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="font-display font-bold text-base text-white">Elo Trajectory Over Time</h3>
+              <p class="text-xs text-slate-400">Switch between Overall, Spymaster, or Operative Elo</p>
+            </div>
+            <div class="flex items-center gap-1 bg-obsidian p-1 rounded-xl border border-slate-800 text-[11px] font-mono">
+              <button type="button" data-elomode="overall" id="elo-mode-overall" class="px-2.5 py-1 rounded-lg transition">Overall</button>
+              <button type="button" data-elomode="spy" id="elo-mode-spy" class="px-2.5 py-1 rounded-lg transition">Spy</button>
+              <button type="button" data-elomode="op" id="elo-mode-op" class="px-2.5 py-1 rounded-lg transition">Op</button>
+            </div>
+          </div>
+          <div id="chart-player-pills" class="flex flex-wrap gap-1.5 mb-3"></div>
+          <div class="relative flex-1 min-h-[260px]">
+            <canvas id="eloTrajectoryChart"></canvas>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5 flex flex-col">
+          <div class="mb-3">
+            <h3 class="font-display font-bold text-base text-white">Spymaster vs. Operative Win %</h3>
+            <p class="text-xs text-slate-400">Role specialization across the squad</p>
+          </div>
+          <div class="relative flex-1 min-h-[300px]">
+            <canvas id="roleWinChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: TEAM COMPOSITIONS & CHEMISTRY MATRIX -->
+    <section id="tab-chemistry" class="tab-panel hidden space-y-6">
+      <div class="glass-card rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 class="font-display font-bold text-lg text-white">Player × Player Chemistry Heatmap</h2>
+            <p id="heatmap-subtitle" class="text-xs text-slate-400">Rows = Spymaster, Columns = Operative. Hover any cell for W-L record and Synergy Lift.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1 bg-obsidian p-1 rounded-xl border border-slate-800 text-xs font-mono">
+            <button type="button" data-hmmode="spyOp" id="hm-btn-spyOp" class="px-3 py-1.5 rounded-lg transition">Spy → Op</button>
+            <button type="button" data-hmmode="teammates" id="hm-btn-teammates" class="px-3 py-1.5 rounded-lg transition">All Teammates</button>
+            <button type="button" data-hmmode="rivals" id="hm-btn-rivals" class="px-3 py-1.5 rounded-lg transition">Head-to-Head</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <div id="chemistry-heatmap-container"></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="glass-card rounded-2xl p-5 space-y-3 border-t-2 border-t-emeraldOk">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-base text-emeraldOk">Top Spymaster → Operative Duos</h3>
+            <span class="text-[10px] font-mono text-slate-400 uppercase">Min 2 Games</span>
+          </div>
+          <div id="best-duos-list" class="space-y-2.5"></div>
+        </div>
+        <div class="glass-card rounded-2xl p-5 space-y-3 border-t-2 border-t-redAgent">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-base text-redAgent">Toughest Spymaster → Operative Duos</h3>
+            <span class="text-[10px] font-mono text-slate-400 uppercase">Min 2 Games</span>
+          </div>
+          <div id="worst-duos-list" class="space-y-2.5"></div>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-2xl overflow-hidden">
+        <div class="p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="font-display font-bold text-base text-white">Exact Team Compositions</h3>
+            <p class="text-xs text-slate-400">Specific Spymaster + Operative(s) lineups with Average Cards Remaining and Synergy Lift</p>
+          </div>
+          <div class="flex items-center gap-1 bg-obsidian p-1 rounded-xl border border-slate-800 text-xs font-mono">
+            <span class="px-2 text-slate-400">Min:</span>
+            <button type="button" data-compmin="1" id="comp-min-1" class="px-2.5 py-1 rounded-lg transition">1+</button>
+            <button type="button" data-compmin="2" id="comp-min-2" class="px-2.5 py-1 rounded-lg transition">2+</button>
+            <button type="button" data-compmin="3" id="comp-min-3" class="px-2.5 py-1 rounded-lg transition">3+</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-obsidian/70 border-b border-slate-800 text-[10px] font-mono uppercase text-slate-400">
+                <th class="py-3 px-4">Lineup (Spymaster → Operatives)</th>
+                <th class="py-3 px-4">Games</th>
+                <th class="py-3 px-4">W - L</th>
+                <th class="py-3 px-4">Win %</th>
+                <th class="py-3 px-4">Avg Cards Left</th>
+                <th class="py-3 px-4">Synergy Lift</th>
+              </tr>
+            </thead>
+            <tbody id="exact-compositions-tbody" class="divide-y divide-slate-800/80 text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MATCHUP PREDICTOR & AUTO-BALANCER -->
+    <section id="tab-predictor" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="glass-card rounded-2xl p-5 border-t-4 border-t-redAgent space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-base text-redAgent flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-redAgent"></span> RED TEAM
+            </h3>
+            <button type="button" id="pred-start-red" class="px-2.5 py-1 rounded-lg text-[11px] font-mono border transition">Starts First (9w)</button>
+          </div>
+          <div>
+            <label class="block text-[11px] font-mono uppercase text-slate-400 mb-1">Red Spymaster</label>
+            <select id="pred-red-spy" class="w-full bg-obsidian border border-redAgent/40 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-redAgent"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-mono uppercase text-slate-400 mb-1.5">Red Operatives (1–3)</label>
+            <div id="pred-red-ops" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5 border-t-4 border-t-blueAgent space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-base text-blueAgent flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-blueAgent"></span> BLUE TEAM
+            </h3>
+            <button type="button" id="pred-start-blue" class="px-2.5 py-1 rounded-lg text-[11px] font-mono border transition">Starts First (9w)</button>
+          </div>
+          <div>
+            <label class="block text-[11px] font-mono uppercase text-slate-400 mb-1">Blue Spymaster</label>
+            <select id="pred-blue-spy" class="w-full bg-obsidian border border-blueAgent/40 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blueAgent"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-mono uppercase text-slate-400 mb-1.5">Blue Operatives (1–3)</label>
+            <div id="pred-blue-ops" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-6 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-mono uppercase text-goldIntel">L2 Logistic Regression + Bootstrap 95% CI</span>
+            <h3 class="font-display font-bold text-xl text-white">Matchup Win Probability</h3>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="btn-suggest-swap" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-goldIntel/40 text-goldIntel text-xs font-semibold transition">
+              Suggest Fairest Swap
+            </button>
+            <button type="button" id="btn-send-logger" class="px-3.5 py-2 rounded-xl bg-goldIntel hover:bg-amber-400 text-obsidian text-xs font-bold transition">
+              Send to Match Logger →
+            </button>
+          </div>
+        </div>
+
+        <div id="pred-warning" class="hidden text-xs font-mono text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-xl p-3"></div>
+
+        <div class="space-y-2.5">
+          <div class="flex items-end justify-between">
+            <div>
+              <div class="text-xs font-mono text-redAgent font-semibold">RED WIN PROB</div>
+              <div id="pred-red-pct" class="text-3xl sm:text-4xl font-mono font-extrabold text-redAgent">50.0%</div>
+              <div id="pred-red-ci" class="text-xs font-mono text-slate-400">95% CI: ±0.0%</div>
+            </div>
+            <div class="text-center hidden sm:block">
+              <span id="pred-summary-pill" class="px-3 py-1 rounded-full text-xs font-mono gold-badge">Even Matchup</span>
+            </div>
+            <div class="text-right">
+              <div class="text-xs font-mono text-blueAgent font-semibold">BLUE WIN PROB</div>
+              <div id="pred-blue-pct" class="text-3xl sm:text-4xl font-mono font-extrabold text-blueAgent">50.0%</div>
+              <div id="pred-blue-ci" class="text-xs font-mono text-slate-400">95% CI: ±0.0%</div>
+            </div>
+          </div>
+          <div class="w-full h-5 rounded-full bg-obsidian p-1 border border-slate-700/80 flex overflow-hidden">
+            <div id="pred-bar-red" class="bg-gradient-to-r from-red-600 to-redAgent h-full rounded-l-full transition-all duration-500" style="width: 50%"></div>
+            <div id="pred-bar-blue" class="bg-gradient-to-r from-blueAgent to-blue-400 h-full rounded-r-full transition-all duration-500" style="width: 50%"></div>
+          </div>
+        </div>
+
+        <div id="fairest-swap-box" class="hidden rounded-xl bg-emeraldOk/10 border border-emeraldOk/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div id="fairest-swap-text" class="text-xs text-emerald-200"></div>
+          <button type="button" id="btn-apply-swap" class="px-3.5 py-2 rounded-lg bg-emeraldOk text-obsidian font-bold text-xs shrink-0 hover:bg-emerald-400 transition">Apply Swap</button>
+        </div>
+
+        <div class="pt-4 border-t border-slate-800">
+          <div class="text-[11px] font-mono uppercase text-slate-400 mb-3">5-Factor Log-Odds Attribution (Red Advantage vs Blue Advantage)</div>
+          <div id="pred-factors-waterfall" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"></div>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-6 space-y-4 border border-goldIntel/25">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono uppercase gold-badge">Game Night Utility</span>
+              <h3 class="font-display font-bold text-lg text-white">Auto-Balancer</h3>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5">Select 4–10 players present tonight to generate the Top 3 Fairest Matchups + 1 High-Variance Rivalry Matchup.</p>
+          </div>
+          <button type="button" id="btn-run-balancer" class="px-4 py-2.5 rounded-xl bg-goldIntel hover:bg-amber-400 text-obsidian font-bold text-xs shadow-lg shrink-0 transition">
+            Generate Matchups
+          </button>
+        </div>
+
+        <div class="flex flex-wrap gap-2" id="balancer-player-chips"></div>
+
+        <div class="flex flex-wrap items-center gap-4 text-xs text-slate-300 pt-1">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="bal-avoid-spies" class="rounded bg-obsidian border-slate-600 text-goldIntel focus:ring-0" checked />
+            <span>Avoid repeating last match's Spymasters</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="bal-avoid-mates" class="rounded bg-obsidian border-slate-600 text-goldIntel focus:ring-0" />
+            <span>Avoid repeating last match's teammates</span>
+          </label>
+        </div>
+
+        <div id="balancer-results" class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2"></div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="font-display font-bold text-base text-white">Predictive Model Diagnostics &amp; Feature Weights</h3>
+            <p class="text-xs text-slate-400">Live L2-Regularized Logistic Regression metrics evaluated on your historical season</p>
+          </div>
+          <span id="diag-phase-badge" class="px-3 py-1 rounded-lg text-xs font-mono font-semibold gold-badge">Calibrating</span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono">
+          <div class="p-3.5 rounded-xl bg-obsidian border border-slate-800">
+            <div class="text-[10px] text-slate-400 uppercase">Training Samples</div>
+            <div id="diag-samples" class="text-xl font-bold text-white mt-0.5">0</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-obsidian border border-slate-800">
+            <div class="text-[10px] text-slate-400 uppercase">Backtest Accuracy</div>
+            <div id="diag-acc" class="text-xl font-bold text-emeraldOk mt-0.5">—</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-obsidian border border-slate-800">
+            <div class="text-[10px] text-slate-400 uppercase">Brier Score</div>
+            <div id="diag-brier" class="text-xl font-bold text-sky-400 mt-0.5">—</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-obsidian border border-slate-800">
+            <div class="text-[10px] text-slate-400 uppercase">Log-Loss</div>
+            <div id="diag-logloss" class="text-xl font-bold text-purple-300 mt-0.5">—</div>
+          </div>
+        </div>
+
+        <div class="h-52 w-full relative">
+          <canvas id="featureWeightsChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MATCH HISTORY & SESSION RECAPS -->
+    <section id="tab-history" class="tab-panel hidden space-y-5">
+      <div class="glass-card rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <select id="hist-filter-session" class="bg-obsidian border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-goldIntel"></select>
+          <select id="hist-filter-player" class="bg-obsidian border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-goldIntel"></select>
+          <select id="hist-filter-wintype" class="bg-obsidian border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-goldIntel">
+            <option value="ALL">All Win Types</option>
+            <option value="Cleared Board">Cleared Board</option>
+            <option value="Opponent Hit Assassin">Opponent Hit Assassin</option>
+            <option value="Accidental Assist">Accidental Assist</option>
+          </select>
+        </div>
+        <span id="hist-count-badge" class="text-xs font-mono text-goldIntel">0 Operations</span>
+      </div>
+
+      <div id="session-recap-banner" class="hidden glass-card rounded-2xl p-4 border-l-4 border-l-goldIntel grid grid-cols-1 sm:grid-cols-3 gap-4"></div>
+
+      <div id="history-cards-list" class="space-y-3"></div>
+    </section>
+
+    <!-- TAB 5: LOG MATCH & ROSTER / DATA -->
+    <section id="tab-log" class="tab-panel hidden space-y-6">
+      <!-- Read-Only Lock Banner -->
+      <div id="log-lock-banner" class="hidden glass-card rounded-2xl p-4 border border-goldIntel/45 bg-goldIntel/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div class="font-display font-bold text-sm text-goldIntel">View-Only Mode Active</div>
+          <p class="text-xs text-slate-300 mt-0.5">Unlock with your group passcode to log matches, edit the roster, or import/reset data. Exports remain available.</p>
+        </div>
+        <button id="banner-unlock-btn" type="button" class="px-4 py-2 rounded-xl bg-goldIntel hover:bg-amber-400 text-obsidian font-bold text-xs shrink-0 transition">
+          Unlock Editing
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Click-to-Assign Match Logger (2 cols) -->
+        <div id="logger-form-card" class="lg:col-span-2 glass-card rounded-2xl p-6 space-y-5">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+            <div>
+              <h2 id="logger-heading" class="font-display font-bold text-lg text-white">Click-to-Assign Match Logger</h2>
+              <p class="text-xs text-slate-400">Select a slot below, then tap any agent chip to assign them instantly.</p>
+            </div>
+            <button id="cancel-edit-btn" type="button" class="hidden px-3 py-1.5 rounded-lg bg-slate-800 text-amber-300 text-xs font-mono">Cancel Edit</button>
+          </div>
+
+          <form id="match-logger-form" class="space-y-5">
+            <div class="p-4 rounded-xl bg-obsidian border border-slate-800 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[11px] font-mono uppercase text-slate-400">1. Tap a Target Slot, then Tap Players:</span>
+                <button type="button" id="btn-reset-slots" class="text-[11px] font-mono text-slate-400 hover:text-white">Reset Slots</button>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button type="button" data-slot="redSpy" id="slot-btn-redSpy" class="slot-btn p-2.5 rounded-xl border text-left transition">
+                  <div class="text-[10px] font-mono uppercase text-redAgent">Red Spymaster</div>
+                  <div id="slot-val-redSpy" class="text-xs font-bold text-white truncate mt-0.5">—</div>
+                </button>
+                <button type="button" data-slot="redOps" id="slot-btn-redOps" class="slot-btn p-2.5 rounded-xl border text-left transition">
+                  <div class="text-[10px] font-mono uppercase text-redAgent">Red Operatives</div>
+                  <div id="slot-val-redOps" class="text-xs font-semibold text-slate-300 truncate mt-0.5">—</div>
+                </button>
+                <button type="button" data-slot="blueSpy" id="slot-btn-blueSpy" class="slot-btn p-2.5 rounded-xl border text-left transition">
+                  <div class="text-[10px] font-mono uppercase text-blueAgent">Blue Spymaster</div>
+                  <div id="slot-val-blueSpy" class="text-xs font-bold text-white truncate mt-0.5">—</div>
+                </button>
+                <button type="button" data-slot="blueOps" id="slot-btn-blueOps" class="slot-btn p-2.5 rounded-xl border text-left transition">
+                  <div class="text-[10px] font-mono uppercase text-blueAgent">Blue Operatives</div>
+                  <div id="slot-val-blueOps" class="text-xs font-semibold text-slate-300 truncate mt-0.5">—</div>
+                </button>
+              </div>
+              <div id="logger-player-pool" class="flex flex-wrap gap-2 pt-2 border-t border-slate-800/80"></div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label class="block text-[10px] font-mono uppercase text-slate-400 mb-1">Starting Team (9w)</label>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button type="button" id="log-start-red" class="py-2 rounded-xl border text-xs font-bold transition">RED</button>
+                  <button type="button" id="log-start-blue" class="py-2 rounded-xl border text-xs font-bold transition">BLUE</button>
+                </div>
+              </div>
+              <div>
+                <label class="block text-[10px] font-mono uppercase text-slate-400 mb-1">Winner</label>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button type="button" id="log-win-red" class="py-2 rounded-xl border text-xs font-bold transition">RED</button>
+                  <button type="button" id="log-win-blue" class="py-2 rounded-xl border text-xs font-bold transition">BLUE</button>
+                </div>
+              </div>
+              <div>
+                <label class="block text-[10px] font-mono uppercase text-slate-400 mb-1">Win Condition</label>
+                <select id="log-win-type" class="w-full bg-obsidian border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-goldIntel">
+                  <option value="Cleared Board">Cleared Board</option>
+                  <option value="Opponent Hit Assassin">Opponent Hit Assassin</option>
+                  <option value="Accidental Assist">Accidental Assist</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-mono uppercase text-slate-400 mb-1">Loser Cards Left (0–8)</label>
+                <input type="number" id="log-cards-left" min="0" max="8" value="2" class="w-full bg-obsidian border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-goldIntel" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-[10px] font-mono uppercase text-slate-400 mb-1">Session / Week</label>
+                <input type="text" id="log-session" placeholder="Week 9" value="Week 9" class="w-full bg-obsidian border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-goldIntel" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-mono uppercase text-slate-400 mb-1">Date</label>
+                <input type="date" id="log-date" required class="w-full bg-obsidian border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-goldIntel" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-mono uppercase text-slate-400 mb-1">Memorable Clue / Highlight</label>
+                <input type="text" id="log-note" placeholder="e.g., Space 4 -> hit Assassin on Saturn" class="w-full bg-obsidian border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-goldIntel" />
+              </div>
+            </div>
+
+            <div class="flex justify-end">
+              <button id="logger-submit-btn" type="submit" class="px-6 py-2.5 rounded-xl bg-goldIntel hover:bg-amber-400 text-obsidian font-bold text-sm transition shadow-lg">
+                Record Match &amp; Sync Live
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Roster & Data Management -->
+        <div class="space-y-6">
+          <div id="roster-card" class="glass-card rounded-2xl p-5 space-y-4">
+            <div>
+              <h3 class="font-display font-bold text-base text-white">Squad Roster Manager</h3>
+              <p class="text-xs text-slate-400">Add, rename (propagates to all games), or remove unused players.</p>
+            </div>
+            <form id="add-player-form" class="flex gap-2">
+              <input type="text" id="new-player-input" placeholder="New agent name..." maxlength="24" class="flex-1 bg-obsidian border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-goldIntel" />
+              <button type="submit" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-goldIntel border border-goldIntel/30 text-xs font-semibold transition">+ Add</button>
+            </form>
+            <div id="roster-manager-list" class="space-y-1.5 max-h-56 overflow-y-auto pr-1"></div>
+          </div>
+
+          <div class="glass-card rounded-2xl p-5 space-y-3">
+            <div>
+              <h3 class="font-display font-bold text-base text-white">Data Vault</h3>
+              <p class="text-xs text-slate-400">Export backups, restore JSON, or reset season</p>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="btn-export-json" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">Export JSON</button>
+              <button type="button" id="btn-export-csv" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">Export CSV</button>
+              <label id="wrap-import-json" class="col-span-2 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-center text-slate-200 cursor-pointer transition">
+                <span>Import JSON Backup</span>
+                <input id="input-import-json" type="file" accept=".json" class="hidden" />
+              </label>
+              <button type="button" id="btn-load-sample" class="col-span-2 px-3 py-2 rounded-xl bg-goldIntel/15 hover:bg-goldIntel/25 border border-goldIntel/35 text-goldIntel text-xs font-semibold transition">
+                Load 32-Game Sample Season
+              </button>
+              <button type="button" id="btn-clear-all" class="col-span-2 px-3 py-2 rounded-xl bg-redAgent/10 hover:bg-redAgent/20 border border-redAgent/35 text-redAgent text-xs font-semibold transition">
+                Clear All Matches
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-slate-800/80 py-4 mt-8 text-center text-[11px] font-mono text-slate-500">
+    CODENAMES INTELLIGENCE &amp; ANALYTICS DASHBOARD v2 • Firebase Live Sync • Dual Role Elo • L2 Logistic Regression
+  </footer>
 
   <script type="module" src="./js/app.js"></script>
 </body>

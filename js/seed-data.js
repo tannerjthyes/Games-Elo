@@ -1,65 +1,50 @@
 export function createSampleSeason() {
-  const players = [
-    { id: 'p_alex', name: 'Alex' },
-    { id: 'p_maya', name: 'Maya' },
-    { id: 'p_jordan', name: 'Jordan' },
-    { id: 'p_sam', name: 'Sam' },
-    { id: 'p_riley', name: 'Riley' },
-    { id: 'p_devon', name: 'Devon' },
-    { id: 'p_casey', name: 'Casey' },
+  const players = ['Alex', 'Jordan', 'Maya', 'Devon', 'Sam', 'Chloe', 'Marcus', 'Priya'];
+
+  const raw = [
+    { id: 'g01', session: 'Week 1', date: '2026-10-08', startingTeam: 'Red', winner: 'Red', winType: 'Cleared Board', cardsRemaining: 3, redSpy: 'Alex', redOps: ['Maya', 'Jordan'], blueSpy: 'Devon', blueOps: ['Sam', 'Chloe'], note: 'Alex linked 3 words with "ORBIT 3" on Turn 1.' },
+    { id: 'g02', session: 'Week 1', date: '2026-10-08', startingTeam: 'Blue', winner: 'Blue', winType: 'Opponent Hit Assassin', cardsRemaining: 4, redSpy: 'Devon', redOps: ['Marcus', 'Alex'], blueSpy: 'Jordan', blueOps: ['Maya', 'Priya'], note: 'Space 4 -> hit Assassin on Saturn.' },
+    { id: 'g03', session: 'Week 1', date: '2026-10-08', startingTeam: 'Red', winner: 'Blue', winType: 'Cleared Board', cardsRemaining: 1, redSpy: 'Sam', redOps: ['Chloe', 'Devon'], blueSpy: 'Alex', blueOps: ['Maya', 'Marcus'], note: 'Maya clutched the final word on a 1-card endgame.' },
+    { id: 'g04', session: 'Week 1', date: '2026-10-08', startingTeam: 'Blue', winner: 'Red', winType: 'Cleared Board', cardsRemaining: 2, redSpy: 'Alex', redOps: ['Maya', 'Priya'], blueSpy: 'Chloe', blueOps: ['Jordan', 'Devon'], note: 'Alex + Maya undefeated start.' },
+
+    { id: 'g05', session: 'Week 2', date: '2026-10-15', startingTeam: 'Red', winner: 'Red', winType: 'Cleared Board', cardsRemaining: 4, redSpy: 'Alex', redOps: ['Maya', 'Sam'], blueSpy: 'Marcus', blueOps: ['Devon', 'Chloe'], note: 'MONARCH 4 swept half the board.' },
+    { id: 'g06', session: 'Week 2', date: '2026-10-15', startingTeam: 'Blue', winner: 'Blue', winType: 'Cleared Board', cardsRemaining: 2, redSpy: 'Chloe', redOps: ['Alex', 'Devon'], blueSpy: 'Jordan', blueOps: ['Maya', 'Priya'], note: 'Alex overthought a 2-clue as Operative.' },
+    { id: 'g07', session: 'Week 2', date: '2026-10-15', startingTeam: 'Red', winner: 'Blue', winType: 'Opponent Hit Assassin', cardsRemaining: 3, redSpy: 'Devon', redOps: ['Sam', 'Marcus'], blueSpy: 'Priya', blueOps: ['Jordan', 'Chloe'], note: 'Devon gave "NIGHT 3", Sam picked SHADOW (Assassin).' },
+    { id: 'g08', session: 'Week 2', date: '2026-10-15', startingTeam: 'Red', winner: 'Red', winType: 'Cleared Board', cardsRemaining: 1, redSpy: 'Jordan', redOps: ['Maya', 'Marcus'], blueSpy: 'Sam', blueOps: ['Alex', 'Priya'], note: 'Nail-biter down to 1 card each.' },
+
+    { id: 'g09', session: 'Week 3', date: '2026-10-22', startingTeam: 'Blue', winner: 'Blue', winType: 'Cleared Board', cardsRemaining: 3, redSpy: 'Marcus', redOps: ['Devon', 'Chloe'], blueSpy: 'Alex', blueOps: ['Maya', 'Priya'], note: 'Blue opened with a clean 4-card sweep.' },
+    { id: 'g10', session: 'Week 3', date: '2026-10-22', startingTeam: 'Red', winner: 'Red', winType: 'Cleared Board', cardsRemaining: 2, redSpy: 'Alex', redOps: ['Maya', 'Devon'], blueSpy: 'Sam', blueOps: ['Jordan', 'Marcus'], note: 'Alex carried Devon to a clean win.' },
+    { id: 'g11', session: 'Week 3', date: '2026-10-22', startingTeam: 'Blue', winner: 'Red', winType: 'Accidental Assist', cardsRemaining: 1, redSpy: 'Priya', redOps: ['Jordan', 'Chloe'], blueSpy: 'Devon', blueOps: ['Alex', 'Sam'], note: 'Blue guessed Red’s final word "BANK" by mistake.' },
+    { id: 'g12', session: 'Week 3', date: '2026-10-22', startingTeam: 'Red', winner: 'Blue', winType: 'Cleared Board', cardsRemaining: 2, redSpy: 'Sam', redOps: ['Alex', 'Marcus'], blueSpy: 'Jordan', blueOps: ['Maya', 'Chloe'], note: 'Jordan + Maya clinical 3-turn finish.' },
+
+    { id: 'g13', session: 'Week 4', date: '2026-10-29', startingTeam: 'Red', winner: 'Red', winType: 'Cleared Board', cardsRemaining: 5, redSpy: 'Alex', redOps: ['Maya', 'Jordan'], blueSpy: 'Devon', blueOps: ['Marcus', 'Chloe'], note: 'Blowout! 5 cards left on Blue.' },
+    { id: 'g14', session: 'Week 4', date: '2026-10-29', startingTeam: 'Blue', winner: 'Blue', winType: 'Opponent Hit Assassin', cardsRemaining: 3, redSpy: 'Devon', redOps: ['Alex', 'Sam'], blueSpy: 'Chloe', blueOps: ['Maya', 'Priya'], note: 'Halloween game: "GHOST 2" hit Assassin PHANTOM.' },
+    { id: 'g15', session: 'Week 4', date: '2026-10-29', startingTeam: 'Red', winner: 'Red', winType: 'Cleared Board', cardsRemaining: 2, redSpy: 'Jordan', redOps: ['Priya', 'Sam'], blueSpy: 'Marcus', blueOps: ['Alex', 'Devon'], note: 'Priya nailed a 3-word comeback turn.' },
+    { id: 'g16', session: 'Week 4', date: '2026-10-29', startingTeam: 'Blue', winner: 'Red', winType: 'Cleared Board', cardsRemaining: 1, redSpy: 'Alex', redOps: ['Chloe', 'Priya'], blueSpy: 'Sam', blueOps: ['Maya', 'Jordan'], note: 'Alex won even without Maya!' },
+
+    { id: 'g17', session: 'Week 5', date: '2026-11-05', startingTeam: 'Red', winner: 'Blue', winType: 'Cleared Board', cardsRemaining: 2, redSpy: 'Marcus', redOps: ['Alex', 'Devon'], blueSpy: 'Jordan', blueOps: ['Maya', 'Sam'], note: 'Marcus struggled to connect 2-word clues.' },
+    { id: 'g18', session: 'Week 5', date: '2026-11-05', startingTeam: 'Blue', winner: 'Blue', winType: 'Cleared Board', cardsRemaining: 4, redSpy: 'Chloe', redOps: ['Devon', 'Sam'], blueSpy: 'Alex', blueOps: ['Maya', 'Priya'], note: 'Alex + Maya + Priya unstoppable trio.' },
+    { id: 'g19', session: 'Week 5', date: '2026-11-05', startingTeam: 'Red', winner: 'Red', winType: 'Opponent Hit Assassin', cardsRemaining: 2, redSpy: 'Sam', redOps: ['Jordan', 'Maya'], blueSpy: 'Devon', blueOps: ['Marcus', 'Chloe'], note: 'Devon struck again on "VENOM 2".' },
+    { id: 'g20', session: 'Week 5', date: '2026-11-05', startingTeam: 'Red', winner: 'Red', winType: 'Cleared Board', cardsRemaining: 3, redSpy: 'Alex', redOps: ['Priya', 'Marcus'], blueSpy: 'Sam', blueOps: ['Jordan', 'Chloe'], note: 'Clean Spymaster masterclass.' },
+
+    { id: 'g21', session: 'Week 6', date: '2026-11-12', startingTeam: 'Blue', winner: 'Red', winType: 'Cleared Board', cardsRemaining: 2, redSpy: 'Jordan', redOps: ['Maya', 'Priya'], blueSpy: 'Marcus', blueOps: ['Alex', 'Sam'], note: 'Maya + Priya telepathy on "CELL 3".' },
+    { id: 'g22', session: 'Week 6', date: '2026-11-12', startingTeam: 'Red', winner: 'Red', winType: 'Cleared Board', cardsRemaining: 3, redSpy: 'Alex', redOps: ['Maya', 'Chloe'], blueSpy: 'Sam', blueOps: ['Devon', 'Jordan'], note: 'Alex stays #1 Spymaster.' },
+    { id: 'g23', session: 'Week 6', date: '2026-11-12', startingTeam: 'Blue', winner: 'Blue', winType: 'Accidental Assist', cardsRemaining: 1, redSpy: 'Devon', redOps: ['Alex', 'Marcus'], blueSpy: 'Chloe', blueOps: ['Priya', 'Sam'], note: 'Alex tapped Blue’s last word "SPRING".' },
+    { id: 'g24', session: 'Week 6', date: '2026-11-12', startingTeam: 'Red', winner: 'Blue', winType: 'Cleared Board', cardsRemaining: 2, redSpy: 'Sam', redOps: ['Devon', 'Chloe'], blueSpy: 'Jordan', blueOps: ['Maya', 'Marcus'], note: 'Jordan 3-0 on the night.' },
+
+    { id: 'g25', session: 'Week 7', date: '2026-11-19', startingTeam: 'Red', winner: 'Red', winType: 'Cleared Board', cardsRemaining: 4, redSpy: 'Alex', redOps: ['Maya', 'Sam'], blueSpy: 'Chloe', blueOps: ['Devon', 'Marcus'], note: 'Fastest game of November (11 mins).' },
+    { id: 'g26', session: 'Week 7', date: '2026-11-19', startingTeam: 'Blue', winner: 'Blue', winType: 'Cleared Board', cardsRemaining: 2, redSpy: 'Priya', redOps: ['Alex', 'Devon'], blueSpy: 'Jordan', blueOps: ['Maya', 'Chloe'], note: 'Jordan + Maya still scorching hot.' },
+    { id: 'g27', session: 'Week 7', date: '2026-11-19', startingTeam: 'Red', winner: 'Blue', winType: 'Opponent Hit Assassin', cardsRemaining: 3, redSpy: 'Devon', redOps: ['Marcus', 'Sam'], blueSpy: 'Alex', blueOps: ['Priya', 'Chloe'], note: 'Devon’s 4th Assassin loss of the season.' },
+    { id: 'g28', session: 'Week 7', date: '2026-11-19', startingTeam: 'Blue', winner: 'Red', winType: 'Cleared Board', cardsRemaining: 1, redSpy: 'Marcus', redOps: ['Maya', 'Jordan'], blueSpy: 'Sam', blueOps: ['Alex', 'Priya'], note: 'Huge upset! Marcus gets a W as Spymaster.' },
+
+    { id: 'g29', session: 'Week 8', date: '2026-11-26', startingTeam: 'Red', winner: 'Red', winType: 'Cleared Board', cardsRemaining: 3, redSpy: 'Alex', redOps: ['Maya', 'Priya'], blueSpy: 'Jordan', blueOps: ['Sam', 'Marcus'], note: 'Thanksgiving Eve opener.' },
+    { id: 'g30', session: 'Week 8', date: '2026-11-26', startingTeam: 'Blue', winner: 'Blue', winType: 'Cleared Board', cardsRemaining: 2, redSpy: 'Chloe', redOps: ['Alex', 'Devon'], blueSpy: 'Sam', blueOps: ['Maya', 'Jordan'], note: 'Sam + Maya + Jordan clutched the endgame.' },
+    { id: 'g31', session: 'Week 8', date: '2026-11-26', startingTeam: 'Red', winner: 'Red', winType: 'Cleared Board', cardsRemaining: 2, redSpy: 'Jordan', redOps: ['Priya', 'Chloe'], blueSpy: 'Devon', blueOps: ['Alex', 'Marcus'], note: 'Priya guessed 4 in a row on Turn 2.' },
+    { id: 'g32', session: 'Week 8', date: '2026-11-26', startingTeam: 'Blue', winner: 'Blue', winType: 'Cleared Board', cardsRemaining: 3, redSpy: 'Sam', redOps: ['Devon', 'Marcus'], blueSpy: 'Alex', blueOps: ['Maya', 'Priya'], note: 'Season finale: Alex + Maya finish 10-1 together.' },
   ];
 
-  const rawMatches = [
-    // [week, date, start, winner, winType, cardsLeft, redSpy, redOps, blueSpy, blueOps, note]
-    [1, '2026-10-08', 'red', 'red', 'normal', 2, 'p_alex', ['p_maya'], 'p_jordan', ['p_sam'], 'Clean 3-word opener'],
-    [1, '2026-10-08', 'blue', 'blue', 'normal', 1, 'p_sam', ['p_riley'], 'p_maya', ['p_alex'], 'Down to the final card'],
-    [1, '2026-10-08', 'red', 'blue', 'assassin', 3, 'p_jordan', ['p_devon'], 'p_alex', ['p_casey'], 'Red touched assassin on turn 4'],
-    [1, '2026-10-08', 'blue', 'red', 'normal', 2, 'p_maya', ['p_riley', 'p_casey'], 'p_devon', ['p_sam', 'p_jordan'], '6-player finale'],
-
-    [2, '2026-10-15', 'red', 'red', 'normal', 3, 'p_alex', ['p_maya', 'p_sam'], 'p_riley', ['p_jordan', 'p_devon'], 'Dominant sweep'],
-    [2, '2026-10-15', 'blue', 'red', 'normal', 1, 'p_maya', ['p_casey'], 'p_alex', ['p_devon'], 'Maya steals on 2nd team'],
-    [2, '2026-10-15', 'red', 'blue', 'normal', 2, 'p_devon', ['p_jordan'], 'p_sam', ['p_maya'], 'Clutch 4-clue by Sam'],
-    [2, '2026-10-15', 'blue', 'blue', 'assassin', 4, 'p_riley', ['p_casey'], 'p_alex', ['p_sam'], 'Risky stretch clue backfired'],
-
-    [3, '2026-10-22', 'red', 'red', 'normal', 2, 'p_maya', ['p_alex'], 'p_jordan', ['p_riley'], 'Fast 3-turn game'],
-    [3, '2026-10-22', 'blue', 'blue', 'normal', 2, 'p_casey', ['p_devon'], 'p_alex', ['p_maya'], 'Classic Alex+Maya chemistry'],
-    [3, '2026-10-22', 'red', 'red', 'normal', 1, 'p_sam', ['p_riley', 'p_devon'], 'p_casey', ['p_jordan', 'p_maya'], 'Narrow win'],
-    [3, '2026-10-22', 'blue', 'red', 'assassin', 2, 'p_jordan', ['p_alex'], 'p_devon', ['p_riley'], 'Blue hit assassin with 1 left'],
-
-    [4, '2026-10-29', 'red', 'blue', 'normal', 2, 'p_devon', ['p_casey'], 'p_maya', ['p_sam'], 'Blue controlled tempo'],
-    [4, '2026-10-29', 'blue', 'red', 'normal', 3, 'p_alex', ['p_riley'], 'p_jordan', ['p_casey'], 'Big 4-word link'],
-    [4, '2026-10-29', 'red', 'red', 'normal', 1, 'p_maya', ['p_sam', 'p_devon'], 'p_alex', ['p_jordan', 'p_riley'], 'Nail-biter'],
-    [4, '2026-10-29', 'blue', 'blue', 'normal', 2, 'p_casey', ['p_riley'], 'p_sam', ['p_alex'], 'Sam + Alex shutout'],
-
-    [5, '2026-11-05', 'red', 'red', 'normal', 3, 'p_alex', ['p_maya'], 'p_devon', ['p_casey'], 'Unstoppable duo'],
-    [5, '2026-11-05', 'blue', 'blue', 'normal', 1, 'p_jordan', ['p_sam'], 'p_maya', ['p_riley'], 'Maya reads the board'],
-    [5, '2026-11-05', 'red', 'blue', 'assassin', 5, 'p_casey', ['p_devon'], 'p_sam', ['p_jordan'], 'Turn 2 assassin'],
-    [5, '2026-11-05', 'blue', 'red', 'normal', 2, 'p_riley', ['p_alex', 'p_maya'], 'p_jordan', ['p_sam', 'p_devon'], 'Strong operative carry'],
-
-    [6, '2026-11-12', 'red', 'blue', 'normal', 1, 'p_sam', ['p_casey'], 'p_alex', ['p_riley'], 'Alex sneaks it out'],
-    [6, '2026-11-12', 'blue', 'red', 'normal', 2, 'p_maya', ['p_jordan'], 'p_casey', ['p_devon'], 'Upset win for Jordan'],
-    [6, '2026-11-12', 'red', 'red', 'normal', 2, 'p_alex', ['p_sam', 'p_casey'], 'p_maya', ['p_devon', 'p_riley'], 'Heavyweight spymaster duel'],
-    [6, '2026-11-12', 'blue', 'blue', 'normal', 3, 'p_devon', ['p_jordan'], 'p_riley', ['p_maya'], 'Riley masterclass'],
-
-    [7, '2026-11-19', 'red', 'red', 'normal', 2, 'p_maya', ['p_alex'], 'p_sam', ['p_devon'], 'Week 7 opener'],
-    [7, '2026-11-19', 'blue', 'red', 'normal', 1, 'p_jordan', ['p_riley'], 'p_alex', ['p_casey'], 'Jordan upset'],
-    [7, '2026-11-19', 'red', 'blue', 'normal', 2, 'p_riley', ['p_devon'], 'p_maya', ['p_sam'], 'Clean blue sweep'],
-    [7, '2026-11-19', 'blue', 'blue', 'assassin', 3, 'p_casey', ['p_jordan'], 'p_alex', ['p_maya', 'p_riley'], 'Red risked it all on 3-clue'],
-  ];
-
-  const matches = rawMatches.map((m, idx) => ({
-    id: `m_seed_${String(idx + 1).padStart(3, '0')}`,
-    week: m[0],
-    date: m[1],
-    startingTeam: m[2],
-    winner: m[3],
-    winType: m[4],
-    cardsRemaining: m[5],
-    redSpymaster: m[6],
-    redOperatives: m[7],
-    blueSpymaster: m[8],
-    blueOperatives: m[9],
-    notes: m[10],
+  const matches = raw.map((m, idx) => ({
+    ...m,
     createdAt: 1760000000000 + idx * 60000,
   }));
 
