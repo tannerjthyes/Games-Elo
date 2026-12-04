@@ -1,110 +1,58 @@
-import { MLPredictor } from './ml-predictor.js';
-
-function combinations(arr, k) {
-  const res = [];
-  function helper(start, combo) {
-    if (combo.length === k) {
-      res.push([...combo]);
-      return;
-    }
-    for (let i = start; i < arr.length; i++) {
-      combo.push(arr[i]);
-      helper(i + 1, combo);
-      combo.pop();
-    }
-  }
-  helper(0, []);
-  return res;
-}
-
 export const AutoBalancer = {
-  generateMatchups(attendeeIds, model, analysis, options = {}) {
-    const n = attendeeIds.length;
-    if (n < 4) return { fairest: [], rivalry: null };
-
-    const { avoidRepeatSpymasters = true, avoidRepeatTeammates = false } = options;
-    const lastMatch = analysis.enrichedMatches[analysis.enrichedMatches.length - 1] || null;
-    const lastSpies = lastMatch ? new Set([lastMatch.redSpymaster, lastMatch.blueSpymaster]) : new Set();
-    const lastRedSet = lastMatch ? new Set([lastMatch.redSpymaster, ...lastMatch.redOperatives]) : new Set();
-    const lastBlueSet = lastMatch ? new Set([lastMatch.blueSpymaster, ...lastMatch.blueOperatives]) : new Set();
-
-    const redSize = Math.ceil(n / 2);
-    const teamSplits = combinations(attendeeIds, redSize);
-    const seenKeys = new Set();
+  generate(attendees, mlModel, lastMatch, opts) {
+    const n = attendees.length;
+    if (n < 4 || n > 10) return { fairest: [], rivalry: null };
+    const half = Math.floor(n / 2);
     const candidates = [];
 
-    for (const redTeam of teamSplits) {
-      const redSet = new Set(redTeam);
-      const blueTeam = attendeeIds.filter((id) => !redSet.has(id));
+    const lastSpies = lastMatch ? new Set([lastMatch.redSpy, lastMatch.blueSpy]) : new Set();
+    const lastRedSet = lastMatch ? new Set([lastMatch.redSpy, ...lastMatch.redOps]) : new Set();
+    const lastBlueSet = lastMatch ? new Set([lastMatch.blueSpy, ...lastMatch.blueOps]) : new Set();
 
-      // Avoid mirror duplicates for even player counts
-      const key = [redTeam.slice().sort().join(','), blueTeam.slice().sort().join(',')]
-        .sort()
-        .join('|');
-      if (seenKeys.has(key)) continue;
-      seenKeys.add(key);
+    const combine = (start, chosen) => {
+      if (chosen.length === half) {
+        if (n % 2 === 0 && chosen[0] !== attendees[0]) return;
+        const redSet = new Set(chosen);
+        const blueTeam = attendees.filter((p) => !redSet.has(p));
 
-      // Cap candidate spymasters when > 8 players to keep evaluation instant
-      const redSpyChoices = n > 8 ? redTeam.slice(0, 3) : redTeam;
-      const blueSpyChoices = n > 8 ? blueTeam.slice(0, 3) : blueTeam;
+        chosen.forEach((rSpy) => {
+          if (opts.avoidSpies && lastSpies.has(rSpy) && n >= 5) return;
+          const rOps = chosen.filter((p) => p !== rSpy);
+          blueTeam.forEach((bSpy) => {
+            if (opts.avoidSpies && lastSpies.has(bSpy) && n >= 5) return;
+            const bOps = blueTeam.filter((p) => p !== bSpy);
 
-      for (const redSpy of redSpyChoices) {
-        const redOps = redTeam.filter((id) => id !== redSpy);
-        for (const blueSpy of blueSpyChoices) {
-          const blueOps = blueTeam.filter((id) => id !== blueSpy);
-          const lineup = {
-            redSpy,
-            redOps,
-            blueSpy,
-            blueOps,
-            startingTeam: 'red',
-          };
-          const pred = MLPredictor.predict(model, analysis, lineup);
+            if (opts.avoidMates && lastMatch) {
+              const sameRed = chosen.every((p) => lastRedSet.has(p)) || chosen.every((p) => lastBlueSet.has(p));
+              if (sameRed) return;
+            }
 
-          let penalty = 0;
-          if (avoidRepeatSpymasters) {
-            if (lastSpies.has(redSpy)) penalty += 0.08;
-            if (lastSpies.has(blueSpy)) penalty += 0.08;
-          }
-          if (avoidRepeatTeammates && lastMatch) {
-            const repeatedPairs = (team, prevSet) => {
-              let count = 0;
-              for (const id of team) if (prevSet.has(id)) count++;
-              return count >= 2 ? 0.04 * (count - 1) : 0;
-            };
-            penalty += repeatedPairs(redTeam, lastRedSet) + repeatedPairs(redTeam, lastBlueSet);
-          }
-
-          const imbalance = Math.abs(pred.redProb - 0.5);
-          const spread = pred.ciHigh - pred.ciLow;
-
-          candidates.push({
-            lineup,
-            pred,
-            score: imbalance + penalty,
-            rivalryScore: spread - imbalance * 0.5,
+            const pred = mlModel.predict(rSpy, rOps, bSpy, bOps, 'Red');
+            candidates.push({
+              rSpy,
+              rOps,
+              bSpy,
+              bOps,
+              redProb: pred.redProb,
+              diffFromEven: Math.abs(pred.redProb - 0.5),
+            });
           });
-        }
+        });
+        return;
       }
-    }
+      for (let i = start; i <= n - (half - chosen.length); i++) {
+        chosen.push(attendees[i]);
+        combine(i + 1, chosen);
+        chosen.pop();
+      }
+    };
 
-    candidates.sort((a, b) => a.score - b.score);
+    combine(0, []);
+    if (!candidates.length) return { fairest: [], rivalry: null };
 
-    // Pick top 3 distinct team compositions
-    const fairest = [];
-    const usedMatchupSigs = new Set();
-    for (const c of candidates) {
-      const sig = `${c.lineup.redSpy}:${c.lineup.blueSpy}`;
-      if (usedMatchupSigs.has(sig)) continue;
-      usedMatchupSigs.add(sig);
-      fairest.push(c);
-      if (fairest.length === 3) break;
-    }
-
-    const rivalry =
-      [...candidates]
-        .filter((c) => Math.abs(c.pred.redProb - 0.5) <= 0.14)
-        .sort((a, b) => b.rivalryScore - a.rivalryScore)[0] || candidates[0] || null;
+    candidates.sort((a, b) => a.diffFromEven - b.diffFromEven);
+    const fairest = candidates.slice(0, 3);
+    const rivalry = candidates[Math.min(candidates.length - 1, Math.floor(candidates.length * 0.85))];
 
     return { fairest, rivalry };
   },
