@@ -1,9 +1,104 @@
 const BASE = 1200;
-const K_OVERALL = 32;
-const K_SPY = 36;
-const K_OP = 30;
+const K_OVERALL = 28;
+const K_SPY = 32;
+const K_OP = 26;
+
+const INIT_RD_OVERALL = 140;
+const INIT_RD_ROLE = 160;
+const MIN_RD_OVERALL = 45;
+const MIN_RD_ROLE = 50;
+const RD_OBS_NOISE = 230;
+const RD_REF = 90;
+const ROLE_TAU = 6;
+const OVERALL_TAU = 4;
+
+const GLICKO_Q = Math.LN10 / 400;
+
+function decayRD(rd, minRd) {
+  const next = 1 / Math.sqrt(1 / (rd * rd) + 1 / (RD_OBS_NOISE * RD_OBS_NOISE));
+  return Math.max(minRd, next);
+}
+
+function dynamicK(baseK, rd) {
+  const mult = Math.max(0.65, Math.min(1.75, rd / RD_REF));
+  return baseK * mult;
+}
+
+function effectiveRoleElo(playerStat, role) {
+  const totalGames = playerStat.wins + playerStat.losses;
+  const shrunkOverall =
+    (totalGames * playerStat.overallElo + OVERALL_TAU * BASE) / (totalGames + OVERALL_TAU);
+  const prior = 0.6 * BASE + 0.4 * shrunkOverall;
+
+  const roleGames =
+    role === 'spy'
+      ? playerStat.spyWins + playerStat.spyLosses
+      : playerStat.opWins + playerStat.opLosses;
+  const rawRoleElo = role === 'spy' ? playerStat.spyElo : playerStat.opElo;
+  const reliability = roleGames / (roleGames + ROLE_TAU);
+
+  return {
+    effElo: reliability * rawRoleElo + (1 - reliability) * prior,
+    reliability,
+    prior,
+    roleGames,
+  };
+}
+
+function computeJointExpected(redSpyStat, redOpStats, blueSpyStat, blueOpStats) {
+  const rSpy = effectiveRoleElo(redSpyStat, 'spy');
+  const bSpy = effectiveRoleElo(blueSpyStat, 'spy');
+
+  const rOpsEff =
+    redOpStats.reduce((s, st) => s + effectiveRoleElo(st, 'op').effElo, 0) /
+    Math.max(1, redOpStats.length);
+  const bOpsEff =
+    blueOpStats.reduce((s, st) => s + effectiveRoleElo(st, 'op').effElo, 0) /
+    Math.max(1, blueOpStats.length);
+
+  const redTeamElo = 0.5 * rSpy.effElo + 0.5 * rOpsEff;
+  const blueTeamElo = 0.5 * bSpy.effElo + 0.5 * bOpsEff;
+
+  // Propagate lineup uncertainty (Glicko g-function attenuation)
+  const rOpVar =
+    redOpStats.reduce((s, st) => s + st.opRD * st.opRD, 0) /
+    Math.max(1, redOpStats.length * redOpStats.length);
+  const bOpVar =
+    blueOpStats.reduce((s, st) => s + st.opRD * st.opRD, 0) /
+    Math.max(1, blueOpStats.length * blueOpStats.length);
+
+  const combinedVar =
+    0.25 * (redSpyStat.spyRD * redSpyStat.spyRD + blueSpyStat.spyRD * blueSpyStat.spyRD) +
+    0.25 * (rOpVar + bOpVar);
+
+  const gScale = 1 / Math.sqrt(1 + (3 * GLICKO_Q * GLICKO_Q * combinedVar) / (Math.PI * Math.PI));
+  const expRed = 1 / (1 + Math.pow(10, (gScale * (blueTeamElo - redTeamElo)) / 400));
+
+  return {
+    expRed,
+    rSpyEff: rSpy.effElo,
+    bSpyEff: bSpy.effElo,
+    rOpsEff,
+    bOpsEff,
+    rSpyRD: redSpyStat.spyRD,
+    bSpyRD: blueSpyStat.spyRD,
+    rOpsVar: rOpVar,
+    bOpsVar: bOpVar,
+  };
+}
+
+function movMultiplier(winType, cardsRemaining) {
+  if (winType === 'Opponent Hit Assassin') return 0.8;
+  if (winType === 'Accidental Assist') return 0.9;
+  const cardsLeft = Math.max(0, Math.min(8, Number(cardsRemaining) || 0));
+  return 1 + 0.08 * Math.min(cardsLeft, 5);
+}
 
 export const EloEngine = {
+  BASE,
+  ROLE_TAU,
+  effectiveRoleElo,
+
   compute(players, matches, getColor) {
     const playerSet = new Set(players);
     matches.forEach((m) => {
@@ -22,6 +117,9 @@ export const EloEngine = {
         overallElo: BASE,
         spyElo: BASE,
         opElo: BASE,
+        overallRD: INIT_RD_OVERALL,
+        spyRD: INIT_RD_ROLE,
+        opRD: INIT_RD_ROLE,
         peakElo: BASE,
         historyOverall: [BASE],
         historySpy: [BASE],
@@ -67,15 +165,20 @@ export const EloEngine = {
       if (m.winner === m.startingTeam) startWins++;
       if (m.winType === 'Opponent Hit Assassin') assassinGames++;
 
-      const preRedSpyElo = stats[m.redSpy].spyElo;
-      const preBlueSpyElo = stats[m.blueSpy].spyElo;
-      const preRedOpElo = m.redOps.reduce((s, p) => s + stats[p].opElo, 0) / Math.max(1, m.redOps.length);
-      const preBlueOpElo = m.blueOps.reduce((s, p) => s + stats[p].opElo, 0) / Math.max(1, m.blueOps.length);
+      // Pre-match joint ratings & uncertainty (leak-free for ML training + Elo baseline)
+      const joint = computeJointExpected(
+        stats[m.redSpy],
+        m.redOps.map((p) => stats[p]),
+        stats[m.blueSpy],
+        m.blueOps.map((p) => stats[p])
+      );
 
-      const getForm = (roster) => {
+      const getShrunkForm = (roster) => {
         const vals = roster.map((p) => {
           const r = stats[p].recentResults.slice(-5);
-          return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0.5;
+          const avg = r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0.5;
+          // Shrink toward 0.5 when fewer than 5 games played
+          return (r.length * avg + 3 * 0.5) / (r.length + 3);
         });
         return vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length);
       };
@@ -99,45 +202,38 @@ export const EloEngine = {
       mlTrainingRows.push({
         matchId: m.id,
         y: redWon ? 1 : 0,
-        spyEloDiff: (preRedSpyElo - preBlueSpyElo) / 100,
-        opEloDiff: (preRedOpElo - preBlueOpElo) / 100,
+        spyEloDiff: (joint.rSpyEff - joint.bSpyEff) / 100,
+        opEloDiff: (joint.rOpsEff - joint.bOpsEff) / 100,
         chemDiff: getPreChemLift(m.redSpy, m.redOps) - getPreChemLift(m.blueSpy, m.blueOps),
         startAdv: m.startingTeam === 'Red' ? 1 : -1,
-        formDiff: getForm(redRoster) - getForm(blueRoster),
+        formDiff: getShrunkForm(redRoster) - getShrunkForm(blueRoster),
+        // Lineup RD variances & Pure Joint-Elo baseline for walk-forward evaluation
+        spyRDVar: joint.rSpyRD * joint.rSpyRD + joint.bSpyRD * joint.bSpyRD,
+        opRDVar: joint.rOpsVar + joint.bOpsVar,
+        pureEloProb: joint.expRed,
       });
 
       const cardsLeft = Math.max(0, Math.min(8, Number(m.cardsRemaining) || 0));
-      const movMult = 1 + 0.08 * Math.min(cardsLeft, 5);
-
-      const redAvg = redRoster.reduce((s, p) => s + stats[p].overallElo, 0) / redRoster.length;
-      const blueAvg = blueRoster.reduce((s, p) => s + stats[p].overallElo, 0) / blueRoster.length;
-      const expRedOverall = 1 / (1 + Math.pow(10, (blueAvg - redAvg) / 400));
+      const mov = movMultiplier(m.winType, cardsLeft);
       const actualRed = redWon ? 1 : 0;
-      const redDelta = Math.round(K_OVERALL * movMult * (actualRed - expRedOverall));
-      const blueDelta = -redDelta;
+      const surpriseRed = actualRed - joint.expRed;
 
-      matchMeta[m.id] = { redDelta, blueDelta, movMult, expRedOverall };
+      // Apply Joint-Team credit with player-specific dynamic K-factors
+      let redDeltaSum = 0;
+      let blueDeltaSum = 0;
 
-      const winnerDelta = redWon ? redDelta : blueDelta;
-      if (!biggestUpset || winnerDelta > biggestUpset.delta) {
-        biggestUpset = { match: m, delta: winnerDelta, winner: m.winner };
-      }
-
-      const expRedSpy = 1 / (1 + Math.pow(10, (preBlueSpyElo - preRedSpyElo) / 400));
-      const spyDelta = Math.round(K_SPY * movMult * (actualRed - expRedSpy));
-      stats[m.redSpy].spyElo += spyDelta;
-      stats[m.blueSpy].spyElo -= spyDelta;
-
-      const expRedOp = 1 / (1 + Math.pow(10, (preBlueOpElo - preRedOpElo) / 400));
-      const opDelta = Math.round(K_OP * movMult * (actualRed - expRedOp));
-      m.redOps.forEach((p) => { stats[p].opElo += opDelta; });
-      m.blueOps.forEach((p) => { stats[p].opElo -= opDelta; });
-
-      const applyTeam = (roster, spy, ops, won, delta, teamColor) => {
+      const applySide = (roster, spy, ops, won, surprise, teamColor) => {
+        let sideSum = 0;
         roster.forEach((p) => {
           const st = stats[p];
+          const kOverall = dynamicK(K_OVERALL, st.overallRD);
+          const delta = Math.round(kOverall * mov * surprise);
+          sideSum += delta;
+
           st.overallElo += delta;
+          st.overallRD = decayRD(st.overallRD, MIN_RD_OVERALL);
           if (st.overallElo > st.peakElo) st.peakElo = st.overallElo;
+
           if (won) {
             st.wins++;
             st.streak = st.streak >= 0 ? st.streak + 1 : 1;
@@ -146,23 +242,55 @@ export const EloEngine = {
             st.streak = st.streak <= 0 ? st.streak - 1 : -1;
           }
           st.recentResults.push(won ? 1 : 0);
-          st.matchLog.push({ match: m, team: teamColor, role: p === spy ? 'Spymaster' : 'Operative', won, delta });
+          st.matchLog.push({
+            match: m,
+            team: teamColor,
+            role: p === spy ? 'Spymaster' : 'Operative',
+            won,
+            delta,
+          });
         });
+
+        // Spymaster role Elo + RD update driven by unified joint surprise
+        const spyStat = stats[spy];
+        spyStat.spyElo += Math.round(dynamicK(K_SPY, spyStat.spyRD) * mov * surprise);
+        spyStat.spyRD = decayRD(spyStat.spyRD, MIN_RD_ROLE);
+
+        // Operative role Elo + RD update driven by unified joint surprise
+        ops.forEach((o) => {
+          const opStat = stats[o];
+          opStat.opElo += Math.round(dynamicK(K_OP, opStat.opRD) * mov * surprise);
+          opStat.opRD = decayRD(opStat.opRD, MIN_RD_ROLE);
+        });
+
         if (won) {
-          stats[spy].spyWins++;
+          spyStat.spyWins++;
           ops.forEach((o) => stats[o].opWins++);
         } else {
-          stats[spy].spyLosses++;
+          spyStat.spyLosses++;
           ops.forEach((o) => stats[o].opLosses++);
           if (m.winType === 'Opponent Hit Assassin') {
-            stats[spy].assassinSpyLosses++;
+            spyStat.assassinSpyLosses++;
             ops.forEach((o) => stats[o].assassinOpLosses++);
           }
         }
+        return Math.round(sideSum / Math.max(1, roster.length));
       };
 
-      applyTeam(redRoster, m.redSpy, m.redOps, redWon, redDelta, 'Red');
-      applyTeam(blueRoster, m.blueSpy, m.blueOps, !redWon, blueDelta, 'Blue');
+      redDeltaSum = applySide(redRoster, m.redSpy, m.redOps, redWon, surpriseRed, 'Red');
+      blueDeltaSum = applySide(blueRoster, m.blueSpy, m.blueOps, !redWon, -surpriseRed, 'Blue');
+
+      matchMeta[m.id] = {
+        redDelta: redDeltaSum,
+        blueDelta: blueDeltaSum,
+        movMult: mov,
+        expRedJoint: joint.expRed,
+      };
+
+      const winnerDelta = redWon ? redDeltaSum : blueDeltaSum;
+      if (!biggestUpset || winnerDelta > biggestUpset.delta) {
+        biggestUpset = { match: m, delta: winnerDelta, winner: m.winner };
+      }
 
       allPlayers.forEach((p) => {
         stats[p].historyOverall.push(stats[p].overallElo);
@@ -241,6 +369,16 @@ export const EloEngine = {
       p.roleDelta = p.spyWinPct !== null && p.opWinPct !== null ? p.spyWinPct - p.opWinPct : 0;
       p.assassinLosses = p.assassinSpyLosses + p.assassinOpLosses;
       p.assassinPct = p.games ? (p.assassinLosses / p.games) * 100 : 0;
+
+      const effSpy = effectiveRoleElo(p, 'spy');
+      const effOp = effectiveRoleElo(p, 'op');
+      p.effSpyElo = Math.round(effSpy.effElo);
+      p.effOpElo = Math.round(effOp.effElo);
+      p.spyReliability = Math.round(effSpy.reliability * 100);
+      p.opReliability = Math.round(effOp.reliability * 100);
+      p.overallRD = Math.round(p.overallRD);
+      p.spyRD = Math.round(p.spyRD);
+      p.opRD = Math.round(p.opRD);
 
       if (p.games < 3) {
         p.archetype = { label: 'Rookie', cls: 'bg-slate-800 text-slate-300 border-slate-600/40' };
