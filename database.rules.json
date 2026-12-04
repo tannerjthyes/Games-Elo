@@ -1,0 +1,18 @@
+{
+  "rules": {
+    "codenames_v2": {
+      ".read": true,
+      ".write": true,
+      "players": {
+        "$playerId": {
+          ".validate": "newData.hasChildren(['id', 'name']) && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 40"
+        }
+      },
+      "matches": {
+        "$matchId": {
+          ".validate": "newData.hasChildren(['id', 'week', 'date', 'startingTeam', 'winner', 'winType', 'redSpymaster', 'redOperatives', 'blueSpymaster', 'blueOperatives']) && (newData.child('winner').val() == 'red' || newData.child('winner').val() == 'blue') && (newData.child('winType').val() == 'normal' || newData.child('winType').val() == 'assassin')"
+        }
+      }
+    }
+  }
+}
