@@ -359,23 +359,27 @@ export class UIController {
     document.getElementById('kpi-assassin-count').textContent = `${s.assassinGames} Assassin finishes`;
 
     const byOverall = [...players].sort((a, b) => b.overallElo - a.overallElo);
-    const bySpy = [...players].sort((a, b) => b.spyElo - a.spyElo);
-    const byOp = [...players].sort((a, b) => b.opElo - a.opElo);
+    const bySpy = [...players].sort((a, b) => b.effSpyElo - a.effSpyElo);
+    const byOp = [...players].sort((a, b) => b.effOpElo - a.effOpElo);
 
     document.getElementById('kpi-top-overall').textContent = byOverall[0]?.name || '—';
-    document.getElementById('kpi-top-overall-val').textContent = byOverall[0] ? `${byOverall[0].overallElo} Elo` : '—';
+    document.getElementById('kpi-top-overall-val').textContent = byOverall[0]
+      ? `${byOverall[0].overallElo} (±${byOverall[0].overallRD})`
+      : '—';
     document.getElementById('kpi-top-spy').textContent = bySpy[0]?.name || '—';
-    document.getElementById('kpi-top-spy-val').textContent = bySpy[0] ? `${bySpy[0].spyElo} Spy Elo` : '—';
+    document.getElementById('kpi-top-spy-val').textContent = bySpy[0]
+      ? `Eff ${bySpy[0].effSpyElo} (±${bySpy[0].spyRD})`
+      : '—';
 
     document.getElementById('kpi-ml-phase').textContent = this.mlModel.phase;
     document.getElementById('kpi-ml-acc').textContent =
-      this.mlModel.accuracy !== null ? `Acc: ${this.mlModel.accuracy.toFixed(1)}%` : 'Awaiting data';
+      this.mlModel.accuracy !== null ? `OOS Acc: ${this.mlModel.accuracy.toFixed(1)}%` : 'Awaiting data';
 
     const topDuo = this.engineData.spyOpPairs.find((d) => d.games >= 2);
     const topAssassin = [...players].filter((p) => p.games >= 3).sort((a, b) => b.assassinPct - a.assassinPct)[0];
     const supCards = [
-      { title: 'Mastermind', sub: 'Top Spymaster Elo', val: bySpy[0]?.name || '—', meta: bySpy[0] ? `${bySpy[0].spyElo} Elo` : '—', cls: 'border-purple-500/35 text-purple-300' },
-      { title: 'Field Ace', sub: 'Top Operative Elo', val: byOp[0]?.name || '—', meta: byOp[0] ? `${byOp[0].opElo} Elo` : '—', cls: 'border-emeraldOk/35 text-emeraldOk' },
+      { title: 'Mastermind', sub: 'Top Eff. Spy Elo', val: bySpy[0]?.name || '—', meta: bySpy[0] ? `Eff ${bySpy[0].effSpyElo} (${bySpy[0].spyReliability}% conf)` : '—', cls: 'border-purple-500/35 text-purple-300' },
+      { title: 'Field Ace', sub: 'Top Eff. Op Elo', val: byOp[0]?.name || '—', meta: byOp[0] ? `Eff ${byOp[0].effOpElo} (${byOp[0].opReliability}% conf)` : '—', cls: 'border-emeraldOk/35 text-emeraldOk' },
       { title: 'Dynamic Duo', sub: 'Highest Synergy Lift', val: topDuo ? `${topDuo.spy} → ${topDuo.op}` : '—', meta: topDuo ? `+${topDuo.synergyLift.toFixed(1)}% lift` : 'Need 2+ games', cls: 'border-goldIntel/35 text-goldIntel' },
       { title: 'Biggest Upset', sub: 'Single-Game Swing', val: s.biggestUpset ? `${s.biggestUpset.winner} (+${s.biggestUpset.delta})` : '—', meta: s.biggestUpset ? s.biggestUpset.match.session : '—', cls: 'border-blueAgent/35 text-blueAgent' },
       { title: 'Assassin Magnet', sub: 'Highest Assassin Loss %', val: topAssassin?.name || '—', meta: topAssassin ? `${topAssassin.assassinPct.toFixed(0)}% (${topAssassin.assassinLosses}x)` : '—', cls: 'border-slate-600 text-slate-300' },
@@ -405,9 +409,6 @@ export class UIController {
       tbody.innerHTML = players
         .map((p) => {
           const rk = rankMap[p.name];
-          const trend = p.overallElo - 1200;
-          const trendStr = `${trend >= 0 ? '+' : ''}${trend}`;
-          const trendCls = trend > 0 ? 'text-emeraldOk' : trend < 0 ? 'text-redAgent' : 'text-slate-400';
           const streakBadge =
             p.streak > 0
               ? `<span class="px-2 py-0.5 rounded bg-emeraldOk/15 text-emeraldOk font-mono text-[11px]">W${p.streak}</span>`
@@ -425,17 +426,19 @@ export class UIController {
                   <span class="font-semibold text-white group-hover:text-goldIntel underline decoration-slate-700 group-hover:decoration-goldIntel transition">${esc(p.name)}</span>
                 </button>
               </td>
-              <td class="py-3 px-3.5 font-mono">
+              <td class="py-3 px-3.5 font-mono" title="Overall RD ±${p.overallRD} (${p.games} games)">
                 <span class="font-bold text-goldIntel">${p.overallElo}</span>
-                <span class="text-[11px] ${trendCls} ml-1">(${trendStr})</span>
+                <span class="text-[10px] text-slate-500 ml-1">±${p.overallRD}</span>
               </td>
-              <td class="py-3 px-3.5 font-mono text-xs">
+              <td class="py-3 px-3.5 font-mono text-xs" title="Raw Spy Elo: ${p.spyElo} | Effective (shrunk): ${p.effSpyElo} | Reliability: ${p.spyReliability}%">
                 <span class="font-bold text-purple-300">${p.spyElo}</span>
-                <span class="text-slate-400 ml-1">${p.spyWins}-${p.spyLosses} (${p.spyWinPct !== null ? p.spyWinPct.toFixed(0) + '%' : '—'})</span>
+                <span class="text-[10px] text-slate-500 ml-1">±${p.spyRD}</span>
+                <span class="text-slate-400 ml-1">${p.spyWins}-${p.spyLosses}</span>
               </td>
-              <td class="py-3 px-3.5 font-mono text-xs">
+              <td class="py-3 px-3.5 font-mono text-xs" title="Raw Op Elo: ${p.opElo} | Effective (shrunk): ${p.effOpElo} | Reliability: ${p.opReliability}%">
                 <span class="font-bold text-blueAgent">${p.opElo}</span>
-                <span class="text-slate-400 ml-1">${p.opWins}-${p.opLosses} (${p.opWinPct !== null ? p.opWinPct.toFixed(0) + '%' : '—'})</span>
+                <span class="text-[10px] text-slate-500 ml-1">±${p.opRD}</span>
+                <span class="text-slate-400 ml-1">${p.opWins}-${p.opLosses}</span>
               </td>
               <td class="py-3 px-3.5 font-mono text-xs ${deltaCls}">${p.roleDelta >= 0 ? '+' : ''}${p.roleDelta.toFixed(0)}%</td>
               <td class="py-3 px-3.5 font-mono text-xs text-slate-300">${p.assassinPct.toFixed(0)}%</td>
@@ -482,17 +485,6 @@ export class UIController {
       this.charts.renderEloTrajectory(this.engineData, this.ui.eloChartMode, this.ui.visibleChartPlayers);
       this.charts.renderRoleWinChart(this.engineData);
     }
-  }
-
-  setSort(field) {
-    if (this.ui.sortBy === field) this.ui.sortAsc = !this.ui.sortAsc;
-    else {
-      this.ui.sortBy = field;
-      this.ui.sortAsc = field === 'name';
-    }
-    const sel = document.getElementById('lb-sort-select');
-    if ([...sel.options].some((o) => o.value === field)) sel.value = field;
-    this.renderOverviewTab();
   }
 
   /* ---------------- TAB 2: COMPOSITIONS & HEATMAP ---------------- */
@@ -616,7 +608,7 @@ export class UIController {
       : `<tr><td colspan="6" class="py-6 text-center text-slate-500 text-xs">No exact lineups match ${this.ui.compMinGames}+ games.</td></tr>`;
   }
 
-  /* ---------------- TAB 3: PREDICTOR & AUTO-BALANCER ---------------- */
+/* ---------------- TAB 3: PREDICTOR & AUTO-BALANCER ---------------- */
   renderPredictorTab() {
     const players = this.engineData.allPlayers;
     const rSel = document.getElementById('pred-red-spy');
@@ -624,11 +616,16 @@ export class UIController {
     if (!players.includes(this.ui.predRedSpy)) this.ui.predRedSpy = players[0] || '';
     if (!players.includes(this.ui.predBlueSpy)) this.ui.predBlueSpy = players[1] || '';
 
+    const spyOptLabel = (p) => {
+      const st = this.engineData.stats[p];
+      return st ? `${esc(p)} (Eff Spy ${st.effSpyElo} | ±${st.spyRD})` : esc(p);
+    };
+
     rSel.innerHTML = players
-      .map((p) => `<option value="${esc(p)}" ${p === this.ui.predRedSpy ? 'selected' : ''}>${esc(p)} (Spy Elo ${this.engineData.stats[p]?.spyElo ?? 1200})</option>`)
+      .map((p) => `<option value="${esc(p)}" ${p === this.ui.predRedSpy ? 'selected' : ''}>${spyOptLabel(p)}</option>`)
       .join('');
     bSel.innerHTML = players
-      .map((p) => `<option value="${esc(p)}" ${p === this.ui.predBlueSpy ? 'selected' : ''}>${esc(p)} (Spy Elo ${this.engineData.stats[p]?.spyElo ?? 1200})</option>`)
+      .map((p) => `<option value="${esc(p)}" ${p === this.ui.predBlueSpy ? 'selected' : ''}>${spyOptLabel(p)}</option>`)
       .join('');
 
     document.getElementById('pred-start-red').className =
@@ -652,7 +649,9 @@ export class UIController {
             : active
             ? activeCls
             : 'bg-obsidian border-slate-700 text-slate-300 hover:border-slate-500';
-          return `<button type="button" ${disabled ? 'disabled' : ''} data-predop="${esc(p)}" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition ${cls}">${esc(p)}</button>`;
+          const st = this.engineData.stats[p];
+          const tip = st ? `Eff Op ${st.effOpElo} (±${st.opRD})` : '';
+          return `<button type="button" title="${tip}" ${disabled ? 'disabled' : ''} data-predop="${esc(p)}" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition ${cls}">${esc(p)}</button>`;
         })
         .join('');
 
@@ -663,11 +662,18 @@ export class UIController {
     renderOpChips('Red', 'pred-red-ops');
     renderOpChips('Blue', 'pred-blue-ops');
 
+    // Walk-Forward Diagnostics + Pure Joint-Elo Baseline
+    const elo = this.mlModel.eloBaseline || {};
+    document.getElementById('diag-lambda').textContent = `Auto λ: ${this.mlModel.bestLambda.toFixed(1)}`;
     document.getElementById('diag-phase-badge').textContent = `${this.mlModel.phase} (${this.mlModel.sampleSize} Games)`;
-    document.getElementById('diag-samples').textContent = this.mlModel.sampleSize;
+    document.getElementById('diag-samples').textContent = `${this.mlModel.evalCount} / ${this.mlModel.sampleSize}`;
     document.getElementById('diag-acc').textContent = this.mlModel.accuracy !== null ? `${this.mlModel.accuracy.toFixed(1)}%` : '—';
     document.getElementById('diag-brier').textContent = this.mlModel.brier !== null ? this.mlModel.brier.toFixed(3) : '—';
     document.getElementById('diag-logloss').textContent = this.mlModel.logLoss !== null ? this.mlModel.logLoss.toFixed(3) : '—';
+
+    document.getElementById('diag-elo-acc').textContent = `Pure Elo: ${elo.accuracy != null ? elo.accuracy.toFixed(1) + '%' : '—'}`;
+    document.getElementById('diag-elo-brier').textContent = `Pure Elo: ${elo.brier != null ? elo.brier.toFixed(3) : '—'}`;
+    document.getElementById('diag-elo-logloss').textContent = `Pure Elo: ${elo.logLoss != null ? elo.logLoss.toFixed(3) : '—'}`;
 
     const balWrap = document.getElementById('balancer-player-chips');
     balWrap.innerHTML = players
@@ -691,38 +697,6 @@ export class UIController {
     if (this.ui.tab === 'predictor') this.charts.renderFeatureWeights(this.mlModel);
   }
 
-  onPredSpyChange(team) {
-    if (team === 'Red') {
-      this.ui.predRedSpy = document.getElementById('pred-red-spy').value;
-      this.ui.predRedOps.delete(this.ui.predRedSpy);
-      this.ui.predBlueOps.delete(this.ui.predRedSpy);
-    } else {
-      this.ui.predBlueSpy = document.getElementById('pred-blue-spy').value;
-      this.ui.predBlueOps.delete(this.ui.predBlueSpy);
-      this.ui.predRedOps.delete(this.ui.predBlueSpy);
-    }
-    document.getElementById('fairest-swap-box').classList.add('hidden');
-    this.renderPredictorTab();
-  }
-
-  togglePredOp(team, p) {
-    if (team === 'Red') {
-      if (this.ui.predRedOps.has(p)) this.ui.predRedOps.delete(p);
-      else if (this.ui.predRedOps.size < 3) {
-        this.ui.predBlueOps.delete(p);
-        this.ui.predRedOps.add(p);
-      }
-    } else {
-      if (this.ui.predBlueOps.has(p)) this.ui.predBlueOps.delete(p);
-      else if (this.ui.predBlueOps.size < 3) {
-        this.ui.predRedOps.delete(p);
-        this.ui.predBlueOps.add(p);
-      }
-    }
-    document.getElementById('fairest-swap-box').classList.add('hidden');
-    this.renderPredictorTab();
-  }
-
   updatePredictionUI() {
     const rOps = Array.from(this.ui.predRedOps);
     const bOps = Array.from(this.ui.predBlueOps);
@@ -742,14 +716,21 @@ export class UIController {
 
     document.getElementById('pred-red-pct').textContent = `${rPct}%`;
     document.getElementById('pred-blue-pct').textContent = `${bPct}%`;
-    document.getElementById('pred-red-ci').textContent = `95% CI: ±${ciPct}%`;
-    document.getElementById('pred-blue-ci').textContent = `95% CI: ±${ciPct}%`;
+    document.getElementById('pred-red-ci').textContent = `95% CI: ${(res.ciLow * 100).toFixed(0)}%–${(res.ciHigh * 100).toFixed(0)}% (±${ciPct}%)`;
+    document.getElementById('pred-blue-ci').textContent = `95% CI: ${((1 - res.ciHigh) * 100).toFixed(0)}%–${((1 - res.ciLow) * 100).toFixed(0)}% (±${ciPct}%)`;
     document.getElementById('pred-bar-red').style.width = `${rPct}%`;
     document.getElementById('pred-bar-blue').style.width = `${bPct}%`;
 
     const diff = Math.abs(res.redProb - 0.5) * 100;
     document.getElementById('pred-summary-pill').textContent =
       diff < 3 ? 'Coin-Flip (~50/50)' : res.redProb > 0.5 ? `Red Edge (+${diff.toFixed(1)}%)` : `Blue Edge (+${diff.toFixed(1)}%)`;
+
+    const confLabel = res.lineupConfidence >= 70 ? 'High' : res.lineupConfidence >= 40 ? 'Moderate' : 'Low Sample';
+    const dampPct = Math.round((1 - res.kappa) * 100);
+    const confEl = document.getElementById('pred-confidence-pill');
+    if (confEl) {
+      confEl.textContent = `Lineup Conf: ${res.lineupConfidence}% (${confLabel}) • RD Dampening: ${dampPct}%`;
+    }
 
     document.getElementById('pred-factors-waterfall').innerHTML = res.contributions
       .map((f) => {
@@ -774,130 +755,7 @@ export class UIController {
       })
       .join('');
   }
-
-  suggestFairestSwap() {
-    const rOps = Array.from(this.ui.predRedOps);
-    const bOps = Array.from(this.ui.predBlueOps);
-    if (!this.ui.predRedSpy || !this.ui.predBlueSpy || !rOps.length || !bOps.length) return;
-
-    let best = null;
-    const currDiff = Math.abs(
-      this.mlModel.predict(this.ui.predRedSpy, rOps, this.ui.predBlueSpy, bOps, this.ui.predStarting).redProb - 0.5
-    );
-
-    const testSwap = (rSpy, ro, bSpy, bo, desc) => {
-      const p = this.mlModel.predict(rSpy, ro, bSpy, bo, this.ui.predStarting).redProb;
-      const d = Math.abs(p - 0.5);
-      if (d < currDiff && (!best || d < best.diff)) {
-        best = { rSpy, rOps: ro, bSpy, bOps: bo, redProb: p, diff: d, desc };
-      }
-    };
-
-    testSwap(this.ui.predBlueSpy, rOps, this.ui.predRedSpy, bOps, `Swap Spymasters (${this.ui.predRedSpy} ↔ ${this.ui.predBlueSpy})`);
-    rOps.forEach((ro, i) => {
-      bOps.forEach((bo, j) => {
-        const newR = [...rOps];
-        newR[i] = bo;
-        const newB = [...bOps];
-        newB[j] = ro;
-        testSwap(this.ui.predRedSpy, newR, this.ui.predBlueSpy, newB, `Swap Operatives (${ro} ↔ ${bo})`);
-      });
-    });
-
-    const box = document.getElementById('fairest-swap-box');
-    if (!best) {
-      this.showToast('This matchup is already as balanced as any single swap allows!', 'info');
-      box.classList.add('hidden');
-      return;
-    }
-    this.ui.lastSuggestedSwap = best;
-    document.getElementById('fairest-swap-text').innerHTML = `<strong>Suggested Swap:</strong> ${esc(best.desc)} → Shifts odds to <strong>Red ${(best.redProb * 100).toFixed(1)}% / Blue ${((1 - best.redProb) * 100).toFixed(1)}%</strong>.`;
-    box.classList.remove('hidden');
-  }
-
-  applyFairestSwap() {
-    if (!this.ui.lastSuggestedSwap) return;
-    const s = this.ui.lastSuggestedSwap;
-    this.ui.predRedSpy = s.rSpy;
-    this.ui.predRedOps = new Set(s.rOps);
-    this.ui.predBlueSpy = s.bSpy;
-    this.ui.predBlueOps = new Set(s.bOps);
-    document.getElementById('fairest-swap-box').classList.add('hidden');
-    this.renderPredictorTab();
-    this.showToast('Applied fairest swap!', 'success');
-  }
-
-  sendPredToLogger() {
-    const load = () => {
-      this.ui.logRedSpy = this.ui.predRedSpy;
-      this.ui.logRedOps = new Set(this.ui.predRedOps);
-      this.ui.logBlueSpy = this.ui.predBlueSpy;
-      this.ui.logBlueOps = new Set(this.ui.predBlueOps);
-      this.ui.logStarting = this.ui.predStarting;
-      this.renderLogTab();
-      this.switchTab('log');
-      this.showToast('Lineup loaded into Match Logger!', 'success');
-    };
-    this._requireEdit(load);
-  }
-
-  runAutoBalancer() {
-    const attendees = Array.from(this.ui.balancerAttendees).filter((p) => this.engineData.stats[p]);
-    if (attendees.length < 4 || attendees.length > 10) {
-      this.showToast('Select between 4 and 10 attendees.', 'warning');
-      return;
-    }
-    const lastMatch = this.engineData.sortedMatches[this.engineData.sortedMatches.length - 1] || null;
-    const opts = {
-      avoidSpies: document.getElementById('bal-avoid-spies').checked,
-      avoidMates: document.getElementById('bal-avoid-mates').checked,
-    };
-    const res = AutoBalancer.generate(attendees, this.mlModel, lastMatch, opts);
-    const cards = res.fairest.map((c, i) => ({ ...c, label: `Fairest #${i + 1}`, cls: 'border-emeraldOk/35 text-emeraldOk' }));
-    if (res.rivalry) cards.push({ ...res.rivalry, label: 'High-Variance Rivalry', cls: 'border-goldIntel/40 text-goldIntel' });
-    this.ui.lastBalancerCards = cards;
-
-    const container = document.getElementById('balancer-results');
-    if (!cards.length) {
-      container.innerHTML = '<div class="col-span-2 text-xs text-amber-400">No valid splits found with current constraints. Try unchecking a constraint.</div>';
-      return;
-    }
-    container.innerHTML = cards
-      .map((c, idx) => `
-        <div class="p-4 rounded-xl bg-obsidian border ${c.cls.split(' ')[0]} space-y-2.5 flex flex-col justify-between">
-          <div>
-            <div class="flex items-center justify-between mb-2">
-              <span class="text-[11px] font-mono font-bold uppercase ${c.cls.split(' ')[1]}">${c.label}</span>
-              <span class="text-xs font-mono text-white">Red ${(c.redProb * 100).toFixed(1)}% / Blue ${((1 - c.redProb) * 100).toFixed(1)}%</span>
-            </div>
-            <div class="text-xs text-slate-300"><span class="text-redAgent font-mono font-bold">RED:</span> <strong>${esc(c.rSpy)}</strong> (Spy) + ${c.rOps.map(esc).join(', ')}</div>
-            <div class="text-xs text-slate-300 mt-1"><span class="text-blueAgent font-mono font-bold">BLUE:</span> <strong>${esc(c.bSpy)}</strong> (Spy) + ${c.bOps.map(esc).join(', ')}</div>
-          </div>
-          <button type="button" data-balcard="${idx}" class="w-full py-2 rounded-lg bg-slate-800 hover:bg-goldIntel hover:text-obsidian text-xs font-semibold text-goldIntel transition">
-            Play &amp; Log This Matchup →
-          </button>
-        </div>
-      `)
-      .join('');
-
-    container.querySelectorAll('[data-balcard]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const c = this.ui.lastBalancerCards[Number(btn.dataset.balcard)];
-        if (!c) return;
-        this._requireEdit(() => {
-          this.ui.logRedSpy = c.rSpy;
-          this.ui.logRedOps = new Set(c.rOps);
-          this.ui.logBlueSpy = c.bSpy;
-          this.ui.logBlueOps = new Set(c.bOps);
-          this.ui.logStarting = 'Red';
-          this.renderLogTab();
-          this.switchTab('log');
-          this.showToast('Balanced matchup loaded into Logger!', 'success');
-        });
-      });
-    });
-  }
-
+  
   /* ---------------- TAB 4: MATCH HISTORY & RECAPS ---------------- */
   renderHistoryTab() {
     const sessSel = document.getElementById('hist-filter-session');
@@ -1262,7 +1120,7 @@ export class UIController {
     }
   }
 
-  /* ---------------- PLAYER DOSSIER SLIDE-OVER ---------------- */
+ /* ---------------- PLAYER DOSSIER SLIDE-OVER ---------------- */
   openDossier(name) {
     const p = this.engineData.stats[name];
     if (!p) return;
@@ -1277,10 +1135,15 @@ export class UIController {
 
     document.getElementById('dossier-elo-overall').textContent = p.overallElo;
     document.getElementById('dossier-rec-overall').textContent = `${p.wins}W-${p.losses}L (${p.winPct.toFixed(0)}%)`;
+    document.getElementById('dossier-rd-overall').textContent = `RD ±${p.overallRD}`;
+
     document.getElementById('dossier-elo-spy').textContent = p.spyElo;
     document.getElementById('dossier-rec-spy').textContent = `${p.spyWins}W-${p.spyLosses}L`;
+    document.getElementById('dossier-rd-spy').textContent = `Eff ${p.effSpyElo} • ±${p.spyRD} (${p.spyReliability}%)`;
+
     document.getElementById('dossier-elo-op').textContent = p.opElo;
     document.getElementById('dossier-rec-op').textContent = `${p.opWins}W-${p.opLosses}L`;
+    document.getElementById('dossier-rd-op').textContent = `Eff ${p.effOpElo} • ±${p.opRD} (${p.opReliability}%)`;
 
     document.getElementById('dossier-spy-pct').textContent = p.spyWinPct !== null ? `${p.spyWinPct.toFixed(1)}%` : '—';
     document.getElementById('dossier-op-pct').textContent = p.opWinPct !== null ? `${p.opWinPct.toFixed(1)}%` : '—';
@@ -1331,12 +1194,6 @@ export class UIController {
     modal.classList.remove('hidden');
     modal.classList.add('flex');
     this.charts.renderDossierChart(p);
-  }
-
-  closeDossier() {
-    const modal = document.getElementById('dossier-modal');
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
   }
 
   /* ---------------- DATA EXPORT / IMPORT / RESET ---------------- */
