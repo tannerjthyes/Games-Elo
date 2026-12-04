@@ -54,12 +54,10 @@ export class UIController {
   }
 
   _bindStaticEvents() {
-    // Navigation tabs
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => this.switchTab(btn.dataset.tab));
     });
 
-    // Quick Log & Auth buttons
     document.getElementById('quick-log-btn').addEventListener('click', () => {
       this._requireEdit(() => this.switchTab('log'));
     });
@@ -87,13 +85,11 @@ export class UIController {
       }
     });
 
-    // Dossier modal close
     document.getElementById('dossier-close').addEventListener('click', () => this.closeDossier());
     document.getElementById('dossier-modal').addEventListener('click', (e) => {
       if (e.target.id === 'dossier-modal') this.closeDossier();
     });
 
-    // Passcode modal
     const closePasscode = () => {
       this._pendingAction = null;
       const modal = document.getElementById('passcode-modal');
@@ -428,7 +424,7 @@ export class UIController {
                   <span class="font-semibold text-white group-hover:text-goldIntel underline decoration-slate-700 group-hover:decoration-goldIntel transition">${esc(p.name)}</span>
                 </button>
               </td>
-              <td class="py-3 px-3.5 font-mono" title="Overall RD ±${p.overallRD} (${p.games} games)">
+              <td class="py-3 px-3.5 font-mono" title="Overall RD ±${p.overallRD} | 5g Opp-Adj Form: ${p.formDelta5 >= 0 ? '+' : ''}${p.formDelta5.toFixed(1)} Elo/g">
                 <span class="font-bold text-goldIntel">${p.overallElo}</span>
                 <span class="text-[10px] text-slate-500 ml-1">±${p.overallRD}</span>
               </td>
@@ -443,7 +439,7 @@ export class UIController {
                 <span class="text-slate-400 ml-1">${p.opWins}-${p.opLosses}</span>
               </td>
               <td class="py-3 px-3.5 font-mono text-xs ${deltaCls}">${p.roleDelta >= 0 ? '+' : ''}${p.roleDelta.toFixed(0)}%</td>
-              <td class="py-3 px-3.5 font-mono text-xs text-slate-300">${p.assassinPct.toFixed(0)}%</td>
+              <td class="py-3 px-3.5 font-mono text-xs text-slate-300" title="Regularized Assassin Risk: ${p.regAssassinPct.toFixed(1)}%">${p.assassinPct.toFixed(0)}%</td>
               <td class="py-3 px-3.5">${streakBadge}</td>
               <td class="py-3 px-3.5"><span class="px-2 py-0.5 rounded-md border text-[10px] font-mono ${p.archetype.cls}">${p.archetype.label}</span></td>
             </tr>
@@ -502,8 +498,9 @@ export class UIController {
 
   /* ---------------- TAB 2: COMPOSITIONS & HEATMAP ---------------- */
   renderChemistryTab() {
-    ['spyOp', 'teammates', 'rivals'].forEach((m) => {
+    ['spyOp', 'opOp', 'teammates', 'rivals'].forEach((m) => {
       const btn = document.getElementById(`hm-btn-${m}`);
+      if (!btn) return;
       btn.className =
         this.ui.heatmapMode === m
           ? 'px-3 py-1.5 rounded-lg transition bg-goldIntel text-obsidian font-bold'
@@ -518,9 +515,15 @@ export class UIController {
     });
 
     const sub = document.getElementById('heatmap-subtitle');
-    if (this.ui.heatmapMode === 'spyOp') sub.textContent = 'Rows = Spymaster, Columns = Operative. Hover any cell for W-L record and Synergy Lift.';
-    else if (this.ui.heatmapMode === 'teammates') sub.textContent = 'Win % when Row Agent and Column Agent play on the same team.';
-    else sub.textContent = 'Head-to-Head Win % of Row Agent when facing Column Agent as an opponent.';
+    if (this.ui.heatmapMode === 'spyOp') {
+      sub.textContent = 'Rows = Spymaster, Columns = Operative. Hover any cell for W-L record and Synergy Lift.';
+    } else if (this.ui.heatmapMode === 'opOp') {
+      sub.textContent = 'Win % when Row Agent and Column Agent play together as Operatives. Hover for Op ↔ Op Synergy Lift.';
+    } else if (this.ui.heatmapMode === 'teammates') {
+      sub.textContent = 'Win % when Row Agent and Column Agent play on the same team (any role).';
+    } else {
+      sub.textContent = 'Head-to-Head Win % of Row Agent when facing Column Agent as an opponent.';
+    }
 
     const players = this.engineData.allPlayers;
     const container = document.getElementById('chemistry-heatmap-container');
@@ -547,6 +550,14 @@ export class UIController {
               const base = ((this.engineData.stats[r]?.spyWinPct ?? 50) + (this.engineData.stats[c]?.opWinPct ?? 50)) / 2;
               const lift = wp - base;
               tooltip = `${r} (Spy) → ${c} (Op): ${rec.wins}W-${rec.losses}L (${wp.toFixed(0)}%) | Lift: ${lift >= 0 ? '+' : ''}${lift.toFixed(1)}%`;
+            }
+          } else if (this.ui.heatmapMode === 'opOp') {
+            rec = this.engineData.opPairMap[`${r}||${c}`];
+            if (rec) {
+              const wp = (rec.wins / rec.games) * 100;
+              const base = ((this.engineData.stats[r]?.opWinPct ?? 50) + (this.engineData.stats[c]?.opWinPct ?? 50)) / 2;
+              const lift = wp - base;
+              tooltip = `${r} + ${c} (Ops): ${rec.wins}W-${rec.losses}L (${wp.toFixed(0)}%) | Op Lift: ${lift >= 0 ? '+' : ''}${lift.toFixed(1)}%`;
             }
           } else if (this.ui.heatmapMode === 'teammates') {
             rec = this.engineData.teammateMap[`${r}||${c}`];
@@ -663,7 +674,7 @@ export class UIController {
             ? activeCls
             : 'bg-obsidian border-slate-700 text-slate-300 hover:border-slate-500';
           const st = this.engineData.stats[p];
-          const tip = st ? `Eff Op ${st.effOpElo} (±${st.opRD})` : '';
+          const tip = st ? `Eff Op ${st.effOpElo} (±${st.opRD}) | Form ${st.formDelta5 >= 0 ? '+' : ''}${st.formDelta5.toFixed(1)}` : '';
           return `<button type="button" title="${tip}" ${disabled ? 'disabled' : ''} data-predop="${esc(p)}" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition ${cls}">${esc(p)}</button>`;
         })
         .join('');
@@ -675,8 +686,10 @@ export class UIController {
     renderOpChips('Red', 'pred-red-ops');
     renderOpChips('Blue', 'pred-blue-ops');
 
-    // Walk-Forward Diagnostics + Pure Joint-Elo Baseline
+    // Walk-Forward Diagnostics + Tier-2 Gate + Pure Joint-Elo Baseline
     const elo = this.mlModel.eloBaseline || {};
+    const gateEl = document.getElementById('diag-gate');
+    if (gateEl) gateEl.textContent = `Tier-2 Gate: ${this.mlModel.tier2GatePct}%`;
     document.getElementById('diag-lambda').textContent = `Auto λ: ${this.mlModel.bestLambda.toFixed(1)}`;
     document.getElementById('diag-phase-badge').textContent = `${this.mlModel.phase} (${this.mlModel.sampleSize} Games)`;
     document.getElementById('diag-samples').textContent = `${this.mlModel.evalCount} / ${this.mlModel.sampleSize}`;
@@ -1299,7 +1312,8 @@ export class UIController {
     const arch = document.getElementById('dossier-archetype');
     arch.textContent = p.archetype.label;
     arch.className = `px-2.5 py-0.5 rounded-lg text-xs font-mono border ${p.archetype.cls}`;
-    document.getElementById('dossier-subtitle').textContent = `${p.games} Games • Peak Overall Elo ${p.peakElo} • Streak: ${p.streak >= 0 ? 'W' + p.streak : 'L' + Math.abs(p.streak)}`;
+    const formStr = `${p.formDelta5 >= 0 ? '+' : ''}${p.formDelta5.toFixed(1)} Elo/g`;
+    document.getElementById('dossier-subtitle').textContent = `${p.games} Games • Peak ${p.peakElo} • 5g Form ${formStr} • Streak ${p.streak >= 0 ? 'W' + p.streak : 'L' + Math.abs(p.streak)}`;
 
     document.getElementById('dossier-elo-overall').textContent = p.overallElo;
     document.getElementById('dossier-rec-overall').textContent = `${p.wins}W-${p.losses}L (${p.winPct.toFixed(0)}%)`;
@@ -1319,8 +1333,8 @@ export class UIController {
     document.getElementById('dossier-op-bar').style.width = `${p.opWinPct ?? 0}%`;
 
     document.getElementById('dossier-assassin-telemetry').innerHTML = `
-      <span>☠ Assassin Losses: <strong class="text-white">${p.assassinLosses}</strong> (${p.assassinPct.toFixed(0)}%)</span>
-      <span>As Spymaster: <strong>${p.assassinSpyLosses}</strong> • As Operative: <strong>${p.assassinOpLosses}</strong></span>
+      <span>☠ Assassin Losses: <strong class="text-white">${p.assassinLosses}</strong> (${p.assassinPct.toFixed(0)}% raw • <strong class="text-goldIntel">${p.regAssassinPct.toFixed(1)}%</strong> reg)</span>
+      <span>Spy: <strong>${p.assassinSpyLosses}</strong> • Op: <strong>${p.assassinOpLosses}</strong></span>
     `;
 
     const mates = Object.values(this.engineData.teammateMap)
