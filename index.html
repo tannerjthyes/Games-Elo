@@ -178,7 +178,7 @@
               <span class="font-display font-bold text-lg tracking-wider text-white">CODENAMES</span>
               <span class="px-2 py-0.5 text-[10px] font-mono uppercase tracking-widest rounded-md gold-badge">INTEL v2</span>
             </div>
-            <p class="text-[11px] text-slate-400">Dual Role Elo (±RD) • Chemistry Matrix • L2 Logistic ML Predictor</p>
+            <p class="text-[11px] text-slate-400">Dual Role Elo (±RD) • Chemistry Matrix • 8-Signal Logistic ML Predictor</p>
           </div>
         </div>
 
@@ -327,6 +327,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-1 bg-obsidian p-1 rounded-xl border border-slate-800 text-xs font-mono">
             <button type="button" data-hmmode="spyOp" id="hm-btn-spyOp" class="px-3 py-1.5 rounded-lg transition">Spy → Op</button>
+            <button type="button" data-hmmode="opOp" id="hm-btn-opOp" class="px-3 py-1.5 rounded-lg transition">Op ↔ Op</button>
             <button type="button" data-hmmode="teammates" id="hm-btn-teammates" class="px-3 py-1.5 rounded-lg transition">All Teammates</button>
             <button type="button" data-hmmode="rivals" id="hm-btn-rivals" class="px-3 py-1.5 rounded-lg transition">Head-to-Head</button>
           </div>
@@ -425,7 +426,7 @@
       <div class="glass-card rounded-2xl p-6 space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <span class="text-[11px] font-mono uppercase text-goldIntel">Symmetric L2 Logistic Regression + RD Attenuation + Bootstrap 95% CI</span>
+            <span class="text-[11px] font-mono uppercase text-goldIntel">Symmetric L2 Logistic Regression • Tier 2 Codenames Signals + RD Attenuation</span>
             <h3 class="font-display font-bold text-xl text-white">Matchup Win Probability</h3>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -469,8 +470,8 @@
         </div>
 
         <div class="pt-4 border-t border-slate-800">
-          <div class="text-[11px] font-mono uppercase text-slate-400 mb-3">5-Factor Log-Odds Attribution (Red Advantage vs Blue Advantage)</div>
-          <div id="pred-factors-waterfall" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"></div>
+          <div class="text-[11px] font-mono uppercase text-slate-400 mb-3">8-Factor Log-Odds Attribution (Red Advantage vs Blue Advantage)</div>
+          <div id="pred-factors-waterfall" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
         </div>
       </div>
 
@@ -510,7 +511,8 @@
             <h3 class="font-display font-bold text-base text-white">Walk-Forward Model Diagnostics &amp; Feature Weights</h3>
             <p class="text-xs text-slate-400">Strict chronological out-of-sample testing (train on 1…t−1, predict t) vs. Pure Joint-Elo Baseline</p>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="diag-gates" class="px-2.5 py-1 rounded-lg text-xs font-mono bg-obsidian border border-slate-700 text-emeraldOk">Signals: 2/8</span>
             <span id="diag-lambda" class="px-2.5 py-1 rounded-lg text-xs font-mono bg-obsidian border border-slate-700 text-slate-300">Auto λ: 2.0</span>
             <span id="diag-phase-badge" class="px-3 py-1 rounded-lg text-xs font-mono font-semibold gold-badge">Calibrating</span>
           </div>
@@ -539,7 +541,7 @@
           </div>
         </div>
 
-        <div class="h-52 w-full relative">
+        <div class="h-64 w-full relative">
           <canvas id="featureWeightsChart"></canvas>
         </div>
       </div>
@@ -568,7 +570,6 @@
 
     <!-- TAB 5: LOG MATCH & ROSTER / DATA -->
     <section id="tab-log" class="tab-panel hidden space-y-6">
-      <!-- Read-Only Lock Banner -->
       <div id="log-lock-banner" class="hidden glass-card rounded-2xl p-4 border border-goldIntel/45 bg-goldIntel/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div class="font-display font-bold text-sm text-goldIntel">View-Only Mode Active</div>
@@ -580,7 +581,6 @@
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <!-- Click-to-Assign Match Logger (2 cols) -->
         <div id="logger-form-card" class="lg:col-span-2 glass-card rounded-2xl p-6 space-y-5">
           <div class="flex items-center justify-between border-b border-slate-800 pb-4">
             <div>
@@ -669,7 +669,6 @@
           </form>
         </div>
 
-        <!-- Roster & Data Management -->
         <div class="space-y-6">
           <div id="roster-card" class="glass-card rounded-2xl p-5 space-y-4">
             <div>
@@ -709,7 +708,7 @@
   </main>
 
   <footer class="border-t border-slate-800/80 py-4 mt-8 text-center text-[11px] font-mono text-slate-500">
-    CODENAMES INTELLIGENCE &amp; ANALYTICS DASHBOARD v2 • Firebase Live Sync • Dual Role Elo (±RD) • L2 Logistic Regression
+    CODENAMES INTELLIGENCE &amp; ANALYTICS DASHBOARD v2 • Firebase Live Sync • Dual Role Elo (±RD) • 8-Signal Logistic ML
   </footer>
 
   <script type="module" src="./js/app.js"></script>
