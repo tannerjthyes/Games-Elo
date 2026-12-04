@@ -110,7 +110,7 @@
         </button>
       </div>
 
-     <div class="grid grid-cols-3 gap-3">
+      <div class="grid grid-cols-3 gap-3">
         <div class="glass-card rounded-xl p-3.5">
           <div class="text-[10px] font-mono uppercase text-slate-400">Overall Elo</div>
           <div id="dossier-elo-overall" class="text-2xl font-mono font-bold text-goldIntel mt-1">1200</div>
@@ -178,7 +178,7 @@
               <span class="font-display font-bold text-lg tracking-wider text-white">CODENAMES</span>
               <span class="px-2 py-0.5 text-[10px] font-mono uppercase tracking-widest rounded-md gold-badge">INTEL v2</span>
             </div>
-            <p class="text-[11px] text-slate-400">Dual Role Elo • Chemistry Matrix • L2 Logistic ML Predictor</p>
+            <p class="text-[11px] text-slate-400">Dual Role Elo (±RD) • Chemistry Matrix • L2 Logistic ML Predictor</p>
           </div>
         </div>
 
@@ -242,7 +242,7 @@
         <div class="glass-card rounded-2xl p-4">
           <div class="text-[10px] font-mono uppercase text-slate-400">ML Engine</div>
           <div id="kpi-ml-phase" class="text-lg font-display font-bold text-emeraldOk mt-1">Calibrating</div>
-          <div id="kpi-ml-acc" class="text-[11px] font-mono text-slate-300 mt-0.5">Acc: —</div>
+          <div id="kpi-ml-acc" class="text-[11px] font-mono text-slate-300 mt-0.5">OOS Acc: —</div>
         </div>
       </div>
 
@@ -252,7 +252,7 @@
         <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 class="font-display font-bold text-lg text-white">Agent Intelligence Leaderboard</h2>
-            <p class="text-xs text-slate-400">Click any agent name to open their full Dossier. Margin-aware dual Elo (Base 1200).</p>
+            <p class="text-xs text-slate-400">Click any agent name to open their full Dossier. Hover role Elo cells to inspect effective shrunk rating &amp; reliability.</p>
           </div>
           <div class="flex items-center gap-2 text-xs font-mono">
             <span class="text-slate-400">Sort:</span>
@@ -425,7 +425,7 @@
       <div class="glass-card rounded-2xl p-6 space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <span class="text-[11px] font-mono uppercase text-goldIntel">L2 Logistic Regression + Bootstrap 95% CI</span>
+            <span class="text-[11px] font-mono uppercase text-goldIntel">Symmetric L2 Logistic Regression + RD Attenuation + Bootstrap 95% CI</span>
             <h3 class="font-display font-bold text-xl text-white">Matchup Win Probability</h3>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -474,6 +474,36 @@
         </div>
       </div>
 
+      <div class="glass-card rounded-2xl p-6 space-y-4 border border-goldIntel/25">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono uppercase gold-badge">Game Night Utility</span>
+              <h3 class="font-display font-bold text-lg text-white">Auto-Balancer</h3>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5">Select 4–10 players present tonight to generate the Top 3 Fairest Matchups + 1 High-Variance Rivalry Matchup.</p>
+          </div>
+          <button type="button" id="btn-run-balancer" class="px-4 py-2.5 rounded-xl bg-goldIntel hover:bg-amber-400 text-obsidian font-bold text-xs shadow-lg shrink-0 transition">
+            Generate Matchups
+          </button>
+        </div>
+
+        <div class="flex flex-wrap gap-2" id="balancer-player-chips"></div>
+
+        <div class="flex flex-wrap items-center gap-4 text-xs text-slate-300 pt-1">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="bal-avoid-spies" class="rounded bg-obsidian border-slate-600 text-goldIntel focus:ring-0" checked />
+            <span>Avoid repeating last match's Spymasters</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="bal-avoid-mates" class="rounded bg-obsidian border-slate-600 text-goldIntel focus:ring-0" />
+            <span>Avoid repeating last match's teammates</span>
+          </label>
+        </div>
+
+        <div id="balancer-results" class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2"></div>
+      </div>
+
       <div class="glass-card rounded-2xl p-6 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -506,55 +536,6 @@
             <div class="text-[10px] text-slate-400 uppercase">OOS Log-Loss</div>
             <div id="diag-logloss" class="text-xl font-bold text-purple-300 mt-0.5">—</div>
             <div id="diag-elo-logloss" class="text-[10px] text-slate-400 mt-0.5">Pure Elo: —</div>
-          </div>
-        </div>
-
-        <div class="h-52 w-full relative">
-          <canvas id="featureWeightsChart"></canvas>
-        </div>
-      </div>
-
-        <div class="flex flex-wrap gap-2" id="balancer-player-chips"></div>
-
-        <div class="flex flex-wrap items-center gap-4 text-xs text-slate-300 pt-1">
-          <label class="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" id="bal-avoid-spies" class="rounded bg-obsidian border-slate-600 text-goldIntel focus:ring-0" checked />
-            <span>Avoid repeating last match's Spymasters</span>
-          </label>
-          <label class="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" id="bal-avoid-mates" class="rounded bg-obsidian border-slate-600 text-goldIntel focus:ring-0" />
-            <span>Avoid repeating last match's teammates</span>
-          </label>
-        </div>
-
-        <div id="balancer-results" class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2"></div>
-      </div>
-
-      <div class="glass-card rounded-2xl p-6 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 class="font-display font-bold text-base text-white">Predictive Model Diagnostics &amp; Feature Weights</h3>
-            <p class="text-xs text-slate-400">Live L2-Regularized Logistic Regression metrics evaluated on your historical season</p>
-          </div>
-          <span id="diag-phase-badge" class="px-3 py-1 rounded-lg text-xs font-mono font-semibold gold-badge">Calibrating</span>
-        </div>
-
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono">
-          <div class="p-3.5 rounded-xl bg-obsidian border border-slate-800">
-            <div class="text-[10px] text-slate-400 uppercase">Training Samples</div>
-            <div id="diag-samples" class="text-xl font-bold text-white mt-0.5">0</div>
-          </div>
-          <div class="p-3.5 rounded-xl bg-obsidian border border-slate-800">
-            <div class="text-[10px] text-slate-400 uppercase">Backtest Accuracy</div>
-            <div id="diag-acc" class="text-xl font-bold text-emeraldOk mt-0.5">—</div>
-          </div>
-          <div class="p-3.5 rounded-xl bg-obsidian border border-slate-800">
-            <div class="text-[10px] text-slate-400 uppercase">Brier Score</div>
-            <div id="diag-brier" class="text-xl font-bold text-sky-400 mt-0.5">—</div>
-          </div>
-          <div class="p-3.5 rounded-xl bg-obsidian border border-slate-800">
-            <div class="text-[10px] text-slate-400 uppercase">Log-Loss</div>
-            <div id="diag-logloss" class="text-xl font-bold text-purple-300 mt-0.5">—</div>
           </div>
         </div>
 
@@ -728,7 +709,7 @@
   </main>
 
   <footer class="border-t border-slate-800/80 py-4 mt-8 text-center text-[11px] font-mono text-slate-500">
-    CODENAMES INTELLIGENCE &amp; ANALYTICS DASHBOARD v2 • Firebase Live Sync • Dual Role Elo • L2 Logistic Regression
+    CODENAMES INTELLIGENCE &amp; ANALYTICS DASHBOARD v2 • Firebase Live Sync • Dual Role Elo (±RD) • L2 Logistic Regression
   </footer>
 
   <script type="module" src="./js/app.js"></script>
