@@ -17,12 +17,15 @@ function pct(v) {
 }
 
 export class UIController {
-  constructor(store) {
+  constructor(store, auth) {
     this.store = store;
+    this.auth = auth;
     this.charts = new ChartManager();
     this.state = { players: [], matches: [], mode: 'local', status: 'local' };
+    this.authState = auth.getState();
     this.analysis = null;
     this.model = null;
+    this._pendingAction = null;
 
     this.ui = {
       activeTab: 'overview',
@@ -72,17 +75,81 @@ export class UIController {
     });
 
     document.getElementById('quick-log-btn').addEventListener('click', () => {
-      this.ui.editingMatchId = null;
-      this.ui.loggerDraft = this._blankDraft();
-      this.switchTab('logger');
+      const goLog = () => {
+        this.ui.editingMatchId = null;
+        this.ui.loggerDraft = this._blankDraft();
+        this.switchTab('logger');
+      };
+      if (this.authState.canEdit) goLog();
+      else this.openPasscodeModal(goLog);
     });
 
+    document.getElementById('auth-toggle-btn').addEventListener('click', async () => {
+      if (this.authState.mode === 'local') {
+        this.toast('Local Demo Mode is always unlocked.');
+        return;
+      }
+      if (this.authState.canEdit) {
+        if (!confirm('Lock editing on this device? You can re-enter the passcode anytime.')) return;
+        await this.auth.lock();
+        this.toast('Editing locked.');
+      } else {
+        this.openPasscodeModal();
+      }
+    });
+
+    // Dossier modal
     document.getElementById('dossier-close').addEventListener('click', () => {
       document.getElementById('dossier-modal').classList.add('hidden');
     });
     document.getElementById('dossier-modal').addEventListener('click', (e) => {
       if (e.target.id === 'dossier-modal') e.target.classList.add('hidden');
     });
+
+    // Passcode modal
+    const closePasscode = () => {
+      this._pendingAction = null;
+      document.getElementById('passcode-modal').classList.add('hidden');
+      document.getElementById('passcode-input').value = '';
+      document.getElementById('passcode-error').classList.add('hidden');
+    };
+    document.getElementById('passcode-close').addEventListener('click', closePasscode);
+    document.getElementById('passcode-cancel').addEventListener('click', closePasscode);
+    document.getElementById('passcode-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'passcode-modal') closePasscode();
+    });
+
+    document.getElementById('passcode-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = document.getElementById('passcode-input');
+      const errEl = document.getElementById('passcode-error');
+      const submitBtn = document.getElementById('passcode-submit');
+
+      errEl.classList.add('hidden');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Verifying...';
+
+      try {
+        await this.auth.unlock(input.value);
+        const nextAction = this._pendingAction;
+        closePasscode();
+        this.toast('Editing unlocked for this device!');
+        if (typeof nextAction === 'function') nextAction();
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Unlock';
+      }
+    });
+  }
+
+  openPasscodeModal(onSuccess = null) {
+    this._pendingAction = onSuccess;
+    document.getElementById('passcode-error').classList.add('hidden');
+    document.getElementById('passcode-modal').classList.remove('hidden');
+    setTimeout(() => document.getElementById('passcode-input').focus(), 40);
   }
 
   toast(msg) {
@@ -90,7 +157,7 @@ export class UIController {
     el.textContent = msg;
     el.classList.remove('hidden');
     clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+    this._toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
   }
 
   switchTab(tabId) {
@@ -102,6 +169,14 @@ export class UIController {
       p.classList.toggle('active', p.id === `tab-${tabId}`);
     });
     this.renderActiveTab();
+  }
+
+  onAuthUpdate(nextAuth) {
+    this.authState = nextAuth;
+    this._renderAuthButton();
+    if (this.ui.activeTab === 'history' || this.ui.activeTab === 'logger') {
+      this.renderActiveTab();
+    }
   }
 
   onStoreUpdate(nextState) {
@@ -117,6 +192,7 @@ export class UIController {
     }
     this._seedDefaultPredictorLineup();
     this._renderSyncBadge();
+    this._renderAuthButton();
     this.renderActiveTab();
   }
 
@@ -137,6 +213,21 @@ export class UIController {
     }
   }
 
+  _renderAuthButton() {
+    const btn = document.getElementById('auth-toggle-btn');
+    btn.classList.remove('auth-unlocked');
+    if (this.authState.mode === 'local') {
+      btn.textContent = 'Local Mode';
+    } else if (this.authState.status === 'checking') {
+      btn.textContent = 'Checking Access...';
+    } else if (this.authState.canEdit) {
+      btn.textContent = 'Unlocked (Lock)';
+      btn.classList.add('auth-unlocked');
+    } else {
+      btn.textContent = 'Unlock Editing';
+    }
+  }
+
   _renderSyncBadge() {
     const pill = document.getElementById('sync-status');
     const txt = document.getElementById('sync-status-text');
@@ -154,7 +245,7 @@ export class UIController {
       }
     } else {
       pill.classList.add('sync-local');
-      txt.textContent = 'Local Demo Mode (Configure Firebase)';
+      txt.textContent = 'Local Demo Mode';
     }
   }
 
@@ -671,7 +762,6 @@ export class UIController {
       </div>
     `;
 
-    // Wire predictor events
     container.querySelectorAll('[data-pstart]').forEach((b) =>
       b.addEventListener('click', () => {
         this.ui.predLineup.startingTeam = b.dataset.pstart;
@@ -695,8 +785,7 @@ export class UIController {
     );
     container.querySelectorAll('[data-padd]').forEach((el) =>
       el.addEventListener('click', () => {
-        const id = el.dataset.padd;
-        this._assignToLineup(this.ui.predLineup, this.ui.predSlot, id);
+        this._assignToLineup(this.ui.predLineup, this.ui.predSlot, el.dataset.padd);
         this.renderPredictor();
       })
     );
@@ -738,9 +827,13 @@ export class UIController {
     container.querySelectorAll('[data-loadlog]').forEach((b) =>
       b.addEventListener('click', () => {
         const chosen = balancerRes.fairest[Number(b.dataset.loadlog)].lineup;
-        this.ui.editingMatchId = null;
-        this.ui.loggerDraft = { ...this._blankDraft(), ...chosen };
-        this.switchTab('logger');
+        const send = () => {
+          this.ui.editingMatchId = null;
+          this.ui.loggerDraft = { ...this._blankDraft(), ...chosen };
+          this.switchTab('logger');
+        };
+        if (this.authState.canEdit) send();
+        else this.openPasscodeModal(send);
       })
     );
 
@@ -750,6 +843,7 @@ export class UIController {
   /* ===================== TAB 4: HISTORY & RECAPS ===================== */
   renderHistory() {
     const a = this.analysis;
+    const canEdit = this.authState.canEdit;
     const nameOf = (id) => a.statsById[id]?.name || id;
     const weeks = a.sessions.map((s) => s.week);
 
@@ -816,7 +910,7 @@ export class UIController {
                   <th>Result</th>
                   <th>Elo Swing</th>
                   <th>Notes</th>
-                  <th>Actions</th>
+                  ${canEdit ? '<th>Actions</th>' : ''}
                 </tr>
               </thead>
               <tbody>
@@ -831,10 +925,12 @@ export class UIController {
                     </td>
                     <td class="mono">±${m.eloSwing}</td>
                     <td style="white-space:normal;max-width:220px;color:var(--muted)">${esc(m.notes || '')}</td>
-                    <td>
-                      <button class="btn btn-sm" data-editmatch="${esc(m.id)}">Edit</button>
-                      <button class="btn btn-sm btn-red" data-delmatch="${esc(m.id)}">Delete</button>
-                    </td>
+                    ${canEdit ? `
+                      <td>
+                        <button class="btn btn-sm" data-editmatch="${esc(m.id)}">Edit</button>
+                        <button class="btn btn-sm btn-red" data-delmatch="${esc(m.id)}">Delete</button>
+                      </td>
+                    ` : ''}
                   </tr>
                 `).join('')}
               </tbody>
@@ -882,8 +978,12 @@ export class UIController {
     container.querySelectorAll('[data-delmatch]').forEach((b) =>
       b.addEventListener('click', async () => {
         if (!confirm('Delete this match permanently?')) return;
-        await this.store.deleteMatch(b.dataset.delmatch);
-        this.toast('Match deleted.');
+        try {
+          await this.store.deleteMatch(b.dataset.delmatch);
+          this.toast('Match deleted.');
+        } catch (err) {
+          this.toast(err.message);
+        }
       })
     );
   }
@@ -891,13 +991,25 @@ export class UIController {
   /* ===================== TAB 5: LOG MATCH & DATA ===================== */
   renderLogger() {
     const d = this.ui.loggerDraft;
+    const canEdit = this.authState.canEdit;
     const nameOf = (id) => this.analysis.statsById[id]?.name || id;
     const assigned = new Set([d.redSpy, ...d.redOps, d.blueSpy, ...d.blueOps].filter(Boolean));
+    const dimClass = canEdit ? '' : 'readonly-dim';
 
     const container = document.getElementById('tab-logger');
     container.innerHTML = `
+      ${!canEdit ? `
+        <div class="lock-banner">
+          <div>
+            <strong>View-Only Mode</strong>
+            <div class="card-sub">Unlock with your group passcode to log matches, manage the roster, or import data.</div>
+          </div>
+          <button id="banner-unlock-btn" class="btn btn-primary">Unlock Editing</button>
+        </div>
+      ` : ''}
+
       <div class="grid grid-2">
-        <div class="card">
+        <div class="card ${dimClass}">
           <div class="card-header">
             <div>
               <h3 class="card-title">${this.ui.editingMatchId ? 'Edit Logged Match' : 'Click-to-Assign Match Logger'}</h3>
@@ -992,7 +1104,7 @@ export class UIController {
         </div>
 
         <div class="grid" style="align-content:start">
-          <div class="card">
+          <div class="card ${dimClass}">
             <div class="card-header">
               <h3 class="card-title">Roster Management</h3>
             </div>
@@ -1026,19 +1138,33 @@ export class UIController {
             <div class="pill-group">
               <button id="export-json-btn" class="btn">Export JSON</button>
               <button id="export-csv-btn" class="btn">Export CSV</button>
-              <label class="btn" style="cursor:pointer">
-                Import JSON
-                <input id="import-json-input" type="file" accept=".json" style="display:none" />
-              </label>
-              <button id="seed-data-btn" class="btn">Load Sample Season</button>
-              <button id="clear-data-btn" class="btn btn-red">Clear All Data</button>
+              ${canEdit ? `
+                <label class="btn" style="cursor:pointer">
+                  Import JSON
+                  <input id="import-json-input" type="file" accept=".json" style="display:none" />
+                </label>
+                <button id="seed-data-btn" class="btn">Load Sample Season</button>
+                <button id="clear-data-btn" class="btn btn-red">Clear All Data</button>
+              ` : ''}
             </div>
           </div>
         </div>
       </div>
     `;
 
-    // Logger slot interactions
+    document.getElementById('banner-unlock-btn')?.addEventListener('click', () => {
+      this.openPasscodeModal();
+    });
+
+    document.getElementById('export-json-btn').addEventListener('click', () => {
+      this._downloadFile('codenames-backup.json', this.store.exportJson(), 'application/json');
+    });
+    document.getElementById('export-csv-btn').addEventListener('click', () => {
+      this._downloadFile('codenames-matches.csv', this.store.exportCsv(), 'text/csv');
+    });
+
+    if (!canEdit) return;
+
     container.querySelectorAll('[data-lslot]').forEach((el) =>
       el.addEventListener('click', () => {
         this.ui.loggerSlot = el.dataset.lslot;
@@ -1090,16 +1216,20 @@ export class UIController {
         blueOperatives: d.blueOps,
         notes: d.notes.trim(),
       };
-      if (this.ui.editingMatchId) {
-        await this.store.updateMatch(this.ui.editingMatchId, payload);
-        this.ui.editingMatchId = null;
-        this.toast('Match updated and synced!');
-      } else {
-        await this.store.addMatch(payload);
-        this.toast('Match logged and synced!');
+      try {
+        if (this.ui.editingMatchId) {
+          await this.store.updateMatch(this.ui.editingMatchId, payload);
+          this.ui.editingMatchId = null;
+          this.toast('Match updated and synced!');
+        } else {
+          await this.store.addMatch(payload);
+          this.toast('Match logged and synced!');
+        }
+        this.ui.loggerDraft = this._blankDraft();
+        this.switchTab('overview');
+      } catch (err) {
+        this.toast(err.message);
       }
-      this.ui.loggerDraft = this._blankDraft();
-      this.switchTab('overview');
     });
 
     document.getElementById('reset-draft-btn').addEventListener('click', () => {
@@ -1114,7 +1244,6 @@ export class UIController {
       this.renderLogger();
     });
 
-    // Roster actions
     document.getElementById('add-player-btn').addEventListener('click', async () => {
       const inp = document.getElementById('new-player-name');
       try {
@@ -1151,38 +1280,39 @@ export class UIController {
       })
     );
 
-    // Backup / Seed / Clear
-    document.getElementById('export-json-btn').addEventListener('click', () => {
-      this._downloadFile('codenames-backup.json', this.store.exportJson(), 'application/json');
-    });
-    document.getElementById('export-csv-btn').addEventListener('click', () => {
-      this._downloadFile('codenames-matches.csv', this.store.exportCsv(), 'text/csv');
-    });
     document.getElementById('import-json-input').addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       try {
-        const text = await file.text();
-        await this.store.importJson(text);
+        await this.store.importJson(await file.text());
         this.toast('JSON imported and synced!');
       } catch (err) {
         this.toast(`Import failed: ${err.message}`);
       }
     });
+
     document.getElementById('seed-data-btn').addEventListener('click', async () => {
-      if (!confirm('Replace current data with the 28-game sample season?')) return;
-      await this.store.seedSampleData();
-      this.toast('Sample season loaded.');
+      if (!confirm('Replace current data with the sample season?')) return;
+      try {
+        await this.store.seedSampleData();
+        this.toast('Sample season loaded.');
+      } catch (err) {
+        this.toast(err.message);
+      }
     });
+
     document.getElementById('clear-data-btn').addEventListener('click', async () => {
       if (!confirm('Erase all players and matches from the database?')) return;
-      await this.store.clearAllData();
-      this.toast('All data cleared.');
+      try {
+        await this.store.clearAllData();
+        this.toast('All data cleared.');
+      } catch (err) {
+        this.toast(err.message);
+      }
     });
   }
 
   _assignToLineup(lineup, slot, playerId) {
-    // Ensure player is removed from any existing slot first
     if (lineup.redSpy === playerId) lineup.redSpy = null;
     if (lineup.blueSpy === playerId) lineup.blueSpy = null;
     lineup.redOps = lineup.redOps.filter((x) => x !== playerId);

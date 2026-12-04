@@ -25,6 +25,7 @@
           <span class="dot"></span>
           <span id="sync-status-text">Initializing...</span>
         </div>
+        <button id="auth-toggle-btn" class="btn">Unlock Editing</button>
         <button id="quick-log-btn" class="btn btn-primary">+ Log Match</button>
       </div>
     </header>
@@ -57,6 +58,33 @@
         <button id="dossier-close" class="btn btn-ghost">Close</button>
       </div>
       <div id="dossier-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Group Passcode Modal -->
+  <div id="passcode-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:420px">
+      <div class="modal-header">
+        <div>
+          <span class="badge badge-gold">Group Write Access</span>
+          <h2>Unlock Editing</h2>
+        </div>
+        <button id="passcode-close" class="btn btn-ghost">Close</button>
+      </div>
+      <p class="card-sub" style="margin-bottom:14px">
+        Anyone can browse stats and run predictions. Enter your group passcode once on this device to log or edit matches.
+      </p>
+      <form id="passcode-form">
+        <div class="field">
+          <label for="passcode-input">Group Passcode</label>
+          <input id="passcode-input" type="password" autocomplete="current-password" placeholder="Enter passcode..." required />
+        </div>
+        <div id="passcode-error" class="auth-error hidden"></div>
+        <div style="margin-top:14px;display:flex;gap:10px;justify-content:flex-end">
+          <button type="button" id="passcode-cancel" class="btn">Cancel</button>
+          <button type="submit" id="passcode-submit" class="btn btn-primary">Unlock</button>
+        </div>
+      </form>
     </div>
   </div>
 
