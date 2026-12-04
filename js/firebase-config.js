@@ -14,7 +14,8 @@ export const DB_ROOT = 'codenames_v2';
 export function isFirebaseConfigured() {
   return (
     Boolean(FIREBASE_CONFIG.databaseURL) &&
-    !FIREBASE_CONFIG.databaseURL.includes('elo-games-b4fed') &&
-    !FIREBASE_CONFIG.apiKey.includes('AIzaSyD4F0evFbuuflJUlmcCJp0oHTHIT1P7XOQ')
+    Boolean(FIREBASE_CONFIG.apiKey) &&
+    !FIREBASE_CONFIG.databaseURL.includes('YOUR_PROJECT_ID') &&
+    !FIREBASE_CONFIG.apiKey.includes('YOUR_API_KEY')
   );
 }
