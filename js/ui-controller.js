@@ -183,6 +183,9 @@ export class UIController {
     document.getElementById('match-logger-form').addEventListener('submit', (e) => this.submitMatch(e));
     document.getElementById('cancel-edit-btn').addEventListener('click', () => this.cancelEditMatch());
     document.getElementById('btn-reset-slots').addEventListener('click', () => this.clearLoggerSlots());
+    document.getElementById('log-session').addEventListener('input', (e) => {
+      e.target.dataset.touched = '1';
+    });
     document.querySelectorAll('[data-slot]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.ui.activeSlot = btn.dataset.slot;
@@ -246,7 +249,6 @@ export class UIController {
       }
     }
 
-    // Suggest next week label if matches exist and user isn't editing
     if (!this.ui.editingMatchId && this.engineData.sessions.length) {
       const lastSess = this.engineData.sessions[this.engineData.sessions.length - 1];
       const sessInput = document.getElementById('log-session');
@@ -487,6 +489,17 @@ export class UIController {
     }
   }
 
+  setSort(field) {
+    if (this.ui.sortBy === field) this.ui.sortAsc = !this.ui.sortAsc;
+    else {
+      this.ui.sortBy = field;
+      this.ui.sortAsc = field === 'name';
+    }
+    const sel = document.getElementById('lb-sort-select');
+    if ([...sel.options].some((o) => o.value === field)) sel.value = field;
+    this.renderOverviewTab();
+  }
+
   /* ---------------- TAB 2: COMPOSITIONS & HEATMAP ---------------- */
   renderChemistryTab() {
     ['spyOp', 'teammates', 'rivals'].forEach((m) => {
@@ -608,7 +621,7 @@ export class UIController {
       : `<tr><td colspan="6" class="py-6 text-center text-slate-500 text-xs">No exact lineups match ${this.ui.compMinGames}+ games.</td></tr>`;
   }
 
-/* ---------------- TAB 3: PREDICTOR & AUTO-BALANCER ---------------- */
+  /* ---------------- TAB 3: PREDICTOR & AUTO-BALANCER ---------------- */
   renderPredictorTab() {
     const players = this.engineData.allPlayers;
     const rSel = document.getElementById('pred-red-spy');
@@ -697,6 +710,38 @@ export class UIController {
     if (this.ui.tab === 'predictor') this.charts.renderFeatureWeights(this.mlModel);
   }
 
+  onPredSpyChange(team) {
+    if (team === 'Red') {
+      this.ui.predRedSpy = document.getElementById('pred-red-spy').value;
+      this.ui.predRedOps.delete(this.ui.predRedSpy);
+      this.ui.predBlueOps.delete(this.ui.predRedSpy);
+    } else {
+      this.ui.predBlueSpy = document.getElementById('pred-blue-spy').value;
+      this.ui.predBlueOps.delete(this.ui.predBlueSpy);
+      this.ui.predRedOps.delete(this.ui.predBlueSpy);
+    }
+    document.getElementById('fairest-swap-box').classList.add('hidden');
+    this.renderPredictorTab();
+  }
+
+  togglePredOp(team, p) {
+    if (team === 'Red') {
+      if (this.ui.predRedOps.has(p)) this.ui.predRedOps.delete(p);
+      else if (this.ui.predRedOps.size < 3) {
+        this.ui.predBlueOps.delete(p);
+        this.ui.predRedOps.add(p);
+      }
+    } else {
+      if (this.ui.predBlueOps.has(p)) this.ui.predBlueOps.delete(p);
+      else if (this.ui.predBlueOps.size < 3) {
+        this.ui.predRedOps.delete(p);
+        this.ui.predBlueOps.add(p);
+      }
+    }
+    document.getElementById('fairest-swap-box').classList.add('hidden');
+    this.renderPredictorTab();
+  }
+
   updatePredictionUI() {
     const rOps = Array.from(this.ui.predRedOps);
     const bOps = Array.from(this.ui.predBlueOps);
@@ -755,7 +800,130 @@ export class UIController {
       })
       .join('');
   }
-  
+
+  suggestFairestSwap() {
+    const rOps = Array.from(this.ui.predRedOps);
+    const bOps = Array.from(this.ui.predBlueOps);
+    if (!this.ui.predRedSpy || !this.ui.predBlueSpy || !rOps.length || !bOps.length) return;
+
+    let best = null;
+    const currDiff = Math.abs(
+      this.mlModel.predict(this.ui.predRedSpy, rOps, this.ui.predBlueSpy, bOps, this.ui.predStarting).redProb - 0.5
+    );
+
+    const testSwap = (rSpy, ro, bSpy, bo, desc) => {
+      const p = this.mlModel.predict(rSpy, ro, bSpy, bo, this.ui.predStarting).redProb;
+      const d = Math.abs(p - 0.5);
+      if (d < currDiff && (!best || d < best.diff)) {
+        best = { rSpy, rOps: ro, bSpy, bOps: bo, redProb: p, diff: d, desc };
+      }
+    };
+
+    testSwap(this.ui.predBlueSpy, rOps, this.ui.predRedSpy, bOps, `Swap Spymasters (${this.ui.predRedSpy} ↔ ${this.ui.predBlueSpy})`);
+    rOps.forEach((ro, i) => {
+      bOps.forEach((bo, j) => {
+        const newR = [...rOps];
+        newR[i] = bo;
+        const newB = [...bOps];
+        newB[j] = ro;
+        testSwap(this.ui.predRedSpy, newR, this.ui.predBlueSpy, newB, `Swap Operatives (${ro} ↔ ${bo})`);
+      });
+    });
+
+    const box = document.getElementById('fairest-swap-box');
+    if (!best) {
+      this.showToast('This matchup is already as balanced as any single swap allows!', 'info');
+      box.classList.add('hidden');
+      return;
+    }
+    this.ui.lastSuggestedSwap = best;
+    document.getElementById('fairest-swap-text').innerHTML = `<strong>Suggested Swap:</strong> ${esc(best.desc)} → Shifts odds to <strong>Red ${(best.redProb * 100).toFixed(1)}% / Blue ${((1 - best.redProb) * 100).toFixed(1)}%</strong>.`;
+    box.classList.remove('hidden');
+  }
+
+  applyFairestSwap() {
+    if (!this.ui.lastSuggestedSwap) return;
+    const s = this.ui.lastSuggestedSwap;
+    this.ui.predRedSpy = s.rSpy;
+    this.ui.predRedOps = new Set(s.rOps);
+    this.ui.predBlueSpy = s.bSpy;
+    this.ui.predBlueOps = new Set(s.bOps);
+    document.getElementById('fairest-swap-box').classList.add('hidden');
+    this.renderPredictorTab();
+    this.showToast('Applied fairest swap!', 'success');
+  }
+
+  sendPredToLogger() {
+    const load = () => {
+      this.ui.logRedSpy = this.ui.predRedSpy;
+      this.ui.logRedOps = new Set(this.ui.predRedOps);
+      this.ui.logBlueSpy = this.ui.predBlueSpy;
+      this.ui.logBlueOps = new Set(this.ui.predBlueOps);
+      this.ui.logStarting = this.ui.predStarting;
+      this.renderLogTab();
+      this.switchTab('log');
+      this.showToast('Lineup loaded into Match Logger!', 'success');
+    };
+    this._requireEdit(load);
+  }
+
+  runAutoBalancer() {
+    const attendees = Array.from(this.ui.balancerAttendees).filter((p) => this.engineData.stats[p]);
+    if (attendees.length < 4 || attendees.length > 10) {
+      this.showToast('Select between 4 and 10 attendees.', 'warning');
+      return;
+    }
+    const lastMatch = this.engineData.sortedMatches[this.engineData.sortedMatches.length - 1] || null;
+    const opts = {
+      avoidSpies: document.getElementById('bal-avoid-spies').checked,
+      avoidMates: document.getElementById('bal-avoid-mates').checked,
+    };
+    const res = AutoBalancer.generate(attendees, this.mlModel, lastMatch, opts);
+    const cards = res.fairest.map((c, i) => ({ ...c, label: `Fairest #${i + 1}`, cls: 'border-emeraldOk/35 text-emeraldOk' }));
+    if (res.rivalry) cards.push({ ...res.rivalry, label: 'High-Variance Rivalry', cls: 'border-goldIntel/40 text-goldIntel' });
+    this.ui.lastBalancerCards = cards;
+
+    const container = document.getElementById('balancer-results');
+    if (!cards.length) {
+      container.innerHTML = '<div class="col-span-2 text-xs text-amber-400">No valid splits found with current constraints. Try unchecking a constraint.</div>';
+      return;
+    }
+    container.innerHTML = cards
+      .map((c, idx) => `
+        <div class="p-4 rounded-xl bg-obsidian border ${c.cls.split(' ')[0]} space-y-2.5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[11px] font-mono font-bold uppercase ${c.cls.split(' ')[1]}">${c.label}</span>
+              <span class="text-xs font-mono text-white">Red ${(c.redProb * 100).toFixed(1)}% / Blue ${((1 - c.redProb) * 100).toFixed(1)}%</span>
+            </div>
+            <div class="text-xs text-slate-300"><span class="text-redAgent font-mono font-bold">RED:</span> <strong>${esc(c.rSpy)}</strong> (Spy) + ${c.rOps.map(esc).join(', ')}</div>
+            <div class="text-xs text-slate-300 mt-1"><span class="text-blueAgent font-mono font-bold">BLUE:</span> <strong>${esc(c.bSpy)}</strong> (Spy) + ${c.bOps.map(esc).join(', ')}</div>
+          </div>
+          <button type="button" data-balcard="${idx}" class="w-full py-2 rounded-lg bg-slate-800 hover:bg-goldIntel hover:text-obsidian text-xs font-semibold text-goldIntel transition">
+            Play &amp; Log This Matchup →
+          </button>
+        </div>
+      `)
+      .join('');
+
+    container.querySelectorAll('[data-balcard]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const c = this.ui.lastBalancerCards[Number(btn.dataset.balcard)];
+        if (!c) return;
+        this._requireEdit(() => {
+          this.ui.logRedSpy = c.rSpy;
+          this.ui.logRedOps = new Set(c.rOps);
+          this.ui.logBlueSpy = c.bSpy;
+          this.ui.logBlueOps = new Set(c.bOps);
+          this.ui.logStarting = 'Red';
+          this.renderLogTab();
+          this.switchTab('log');
+          this.showToast('Balanced matchup loaded into Logger!', 'success');
+        });
+      });
+    });
+  }
+
   /* ---------------- TAB 4: MATCH HISTORY & RECAPS ---------------- */
   renderHistoryTab() {
     const sessSel = document.getElementById('hist-filter-session');
@@ -1120,7 +1288,7 @@ export class UIController {
     }
   }
 
- /* ---------------- PLAYER DOSSIER SLIDE-OVER ---------------- */
+  /* ---------------- PLAYER DOSSIER SLIDE-OVER ---------------- */
   openDossier(name) {
     const p = this.engineData.stats[name];
     if (!p) return;
@@ -1194,6 +1362,12 @@ export class UIController {
     modal.classList.remove('hidden');
     modal.classList.add('flex');
     this.charts.renderDossierChart(p);
+  }
+
+  closeDossier() {
+    const modal = document.getElementById('dossier-modal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
   }
 
   /* ---------------- DATA EXPORT / IMPORT / RESET ---------------- */
