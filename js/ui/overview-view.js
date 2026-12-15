@@ -30,6 +30,10 @@ export function renderOverviewTab(ctx) {
   document.getElementById('kpi-top-spy-val').textContent = bySpy[0]
     ? `Eff ${bySpy[0].effSpyElo} (±${bySpy[0].spyRD})`
     : '—';
+  document.getElementById('kpi-top-op').textContent = byOp[0]?.name || '—';
+  document.getElementById('kpi-top-op-val').textContent = byOp[0]
+    ? `Eff ${byOp[0].effOpElo} (±${byOp[0].opRD})`
+    : '—';
 
   document.getElementById('kpi-ml-phase').textContent = mlModel.phase;
   document.getElementById('kpi-ml-acc').textContent =
