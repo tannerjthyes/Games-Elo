@@ -4,37 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CODENAMES // Intelligence &amp; Analytics Dashboard v2</title>
-  <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
 
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-            display: ['Space Grotesk', 'sans-serif'],
-            mono: ['JetBrains Mono', 'monospace'],
-          },
-          colors: {
-            obsidian: '#0b0f14',
-            surface: '#131922',
-            surfaceElev: '#19222e',
-            redAgent: '#ef4444',
-            blueAgent: '#3b82f6',
-            goldIntel: '#f59e0b',
-            emeraldOk: '#10b981',
-            assassin: '#1e242b',
-          },
-        },
-      },
-    };
-  </script>
-
+  <link rel="stylesheet" href="./styles/tailwind.css" />
   <link rel="stylesheet" href="./styles/main.css" />
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-goldIntel selection:text-obsidian">
