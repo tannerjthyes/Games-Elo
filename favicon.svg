@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="teamBorder" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ef4444" />
+      <stop offset="50%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#3b82f6" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#131922" stroke="url(#teamBorder)" stroke-width="3.5" />
+  <path
+    d="M32 13L46 19.2V31.2C46 40.4 39.9 48.7 32 51.4C24.1 48.7 18 40.4 18 31.2V19.2L32 13Z"
+    stroke="#f59e0b"
+    stroke-width="3.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M26 32.5L30.2 36.7L38.5 27.8"
+    stroke="#f59e0b"
+    stroke-width="3.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

@@ -31,7 +31,7 @@ jobs:
       - name: Stage public static assets
         run: |
           mkdir -p _site
-          cp index.html _site/
+          cp index.html favicon.svg _site/
           cp -r styles js _site/
           touch _site/.nojekyll
           if [ -f CNAME ]; then cp CNAME _site/; fi
