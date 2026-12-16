@@ -296,6 +296,25 @@
           </div>
         </div>
       </div>
+
+      <!-- Weekly Session Recap -->
+      <div class="glass-card rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h3 class="font-display font-bold text-base text-white">Weekly Session Recap</h3>
+            <p class="text-xs text-slate-400">Toggle between sessions to inspect the week's MVP, Elo swings, player deltas, and match results.</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" id="recap-prev-btn" class="px-2.5 py-1.5 rounded-xl bg-obsidian border border-slate-700 hover:border-slate-500 text-xs font-mono text-slate-300 transition" title="Previous Week">&larr;</button>
+            <div id="weekly-recap-pills" class="flex flex-wrap gap-1.5"></div>
+            <button type="button" id="recap-next-btn" class="px-2.5 py-1.5 rounded-xl bg-obsidian border border-slate-700 hover:border-slate-500 text-xs font-mono text-slate-300 transition" title="Next Week">&rarr;</button>
+          </div>
+        </div>
+
+        <div id="weekly-recap-stats" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        <div id="weekly-recap-players" class="flex flex-wrap gap-2"></div>
+        <div id="weekly-recap-matches" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
     </section>
 
     <!-- TAB 2: TEAM COMPOSITIONS & CHEMISTRY MATRIX -->

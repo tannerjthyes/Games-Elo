@@ -3,6 +3,7 @@ import { MLPredictor } from './ml-predictor.js';
 import { ChartManager } from './chart-manager.js';
 import { showToast, openConfirm } from './ui/dom-utils.js';
 import { renderOverviewTab, setOverviewSort } from './ui/overview-view.js';
+import { stepRecapWeek } from './ui/weekly-recap.js';
 import { renderChemistryTab } from './ui/chemistry-view.js';
 import {
   renderPredictorTab,
@@ -48,6 +49,7 @@ export class UIController {
       sortAsc: false,
       eloChartMode: 'overall',
       visibleChartPlayers: new Set(),
+      recapWeek: '',
       heatmapMode: 'spyOp',
       compMinGames: 1,
       predStarting: 'Red',
@@ -158,6 +160,8 @@ export class UIController {
         renderOverviewTab(this);
       });
     });
+    document.getElementById('recap-prev-btn').addEventListener('click', () => stepRecapWeek(this, -1));
+    document.getElementById('recap-next-btn').addEventListener('click', () => stepRecapWeek(this, 1));
 
     // Tab 2 controls
     document.querySelectorAll('[data-hmmode]').forEach((btn) => {
