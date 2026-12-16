@@ -151,37 +151,6 @@ function teamOpPairChem(ops, opPairMap, stats) {
   return pairs > 0 ? total / pairs : 0;
 }
 
-function classifyArchetype(p) {
-  if (p.games < 3) {
-    return { label: 'Rookie', cls: 'bg-slate-800 text-slate-300 border-slate-600/40' };
-  }
-  if (p.assassinLosses >= 2 && p.regAssassinPct >= 18) {
-    return { label: 'Assassin Magnet', cls: 'assassin-badge' };
-  }
-  if (p.spyGames >= 2 && p.opGames >= 2 && p.effSpyElo >= 1220 && p.effOpElo >= 1220) {
-    return { label: 'Two-Way Elite', cls: 'gold-badge' };
-  }
-  if (p.spyGames >= 2 && p.effSpyElo >= 1215 && (p.effSpyElo - p.effOpElo >= 12 || p.opGames < 2)) {
-    return { label: 'Mastermind', cls: 'bg-purple-500/15 text-purple-300 border-purple-500/35' };
-  }
-  if (p.opGames >= 2 && p.effOpElo >= 1215 && (p.effOpElo - p.effSpyElo >= 12 || p.spyGames < 2)) {
-    return { label: 'Field Ace', cls: 'bg-emeraldOk/15 text-emeraldOk border-emeraldOk/35' };
-  }
-  if (p.streak >= 3 || p.formDelta5 >= 8) {
-    return { label: 'Hot Streak', cls: 'bg-emeraldOk/15 text-emeraldOk border-emeraldOk/35' };
-  }
-  if (p.games >= 6 && p.overallElo >= 1210) {
-    return { label: 'Clutch Veteran', cls: 'bg-blueAgent/15 text-blue-300 border-blueAgent/35' };
-  }
-  if (p.streak <= -3 || p.formDelta5 <= -8) {
-    return { label: 'Ice Cold', cls: 'bg-redAgent/15 text-redAgent border-redAgent/35' };
-  }
-  if (p.games >= 5 && p.overallElo >= 1190) {
-    return { label: 'Steady Hand', cls: 'bg-slate-800 text-slate-200 border-slate-600/40' };
-  }
-  return { label: 'Wildcard', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' };
-}
-
 function computeJointExpected(redSpyStat, redOpStats, blueSpyStat, blueOpStats) {
   const rSpy = effectiveRoleElo(redSpyStat, 'spy');
   const bSpy = effectiveRoleElo(blueSpyStat, 'spy');
@@ -520,7 +489,21 @@ export const EloEngine = {
       p.spyRD = Math.round(p.spyRD);
       p.opRD = Math.round(p.opRD);
 
-      p.archetype = classifyArchetype(p);
+      if (p.games < 3) {
+        p.archetype = { label: 'Rookie', cls: 'bg-slate-800 text-slate-300 border-slate-600/40' };
+      } else if (p.assassinPct >= 22) {
+        p.archetype = { label: 'Assassin Magnet', cls: 'assassin-badge' };
+      } else if (p.spyWinPct !== null && p.opWinPct !== null && p.spyWinPct >= 58 && p.opWinPct >= 58) {
+        p.archetype = { label: 'Two-Way Elite', cls: 'gold-badge' };
+      } else if (p.spyWinPct !== null && p.roleDelta >= 15 && p.spyWinPct >= 55) {
+        p.archetype = { label: 'Mastermind', cls: 'bg-purple-500/15 text-purple-300 border-purple-500/35' };
+      } else if (p.opWinPct !== null && p.roleDelta <= -15 && p.opWinPct >= 55) {
+        p.archetype = { label: 'Field Ace', cls: 'bg-emeraldOk/15 text-emeraldOk border-emeraldOk/35' };
+      } else if (p.winPct >= 52) {
+        p.archetype = { label: 'Clutch Veteran', cls: 'bg-blueAgent/15 text-blue-300 border-blueAgent/35' };
+      } else {
+        p.archetype = { label: 'Wildcard', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' };
+      }
     });
 
     const spyOpPairs = Object.values(spyOpMap)
