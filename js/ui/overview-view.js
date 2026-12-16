@@ -1,4 +1,5 @@
 import { esc } from './dom-utils.js';
+import { renderWeeklyRecap } from './weekly-recap.js';
 
 export function renderOverviewTab(ctx) {
   const { engineData, mlModel, ui, charts } = ctx;
@@ -149,6 +150,8 @@ export function renderOverviewTab(ctx) {
     charts.renderEloTrajectory(engineData, ui.eloChartMode, ui.visibleChartPlayers);
     charts.renderRoleWinChart(engineData);
   }
+
+  renderWeeklyRecap(ctx);
 }
 
 export function setOverviewSort(ctx, field) {
