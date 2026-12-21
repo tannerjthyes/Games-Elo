@@ -23,15 +23,17 @@ export function renderOverviewTab(ctx) {
   const bySpy = [...players].sort((a, b) => b.effSpyElo - a.effSpyElo);
   const byOp = [...players].sort((a, b) => b.effOpElo - a.effOpElo);
 
-  document.getElementById('kpi-top-overall').textContent = byOverall[0]?.name || '—';
+  const dn = (n) => ctx.displayName(n);
+
+  document.getElementById('kpi-top-overall').textContent = byOverall[0] ? dn(byOverall[0].name) : '—';
   document.getElementById('kpi-top-overall-val').textContent = byOverall[0]
     ? `${byOverall[0].overallElo} (±${byOverall[0].overallRD})`
     : '—';
-  document.getElementById('kpi-top-spy').textContent = bySpy[0]?.name || '—';
+  document.getElementById('kpi-top-spy').textContent = bySpy[0] ? dn(bySpy[0].name) : '—';
   document.getElementById('kpi-top-spy-val').textContent = bySpy[0]
     ? `Eff ${bySpy[0].effSpyElo} (±${bySpy[0].spyRD})`
     : '—';
-  document.getElementById('kpi-top-op').textContent = byOp[0]?.name || '—';
+  document.getElementById('kpi-top-op').textContent = byOp[0] ? dn(byOp[0].name) : '—';
   document.getElementById('kpi-top-op-val').textContent = byOp[0]
     ? `Eff ${byOp[0].effOpElo} (±${byOp[0].opRD})`
     : '—';
@@ -43,11 +45,11 @@ export function renderOverviewTab(ctx) {
   const topDuo = engineData.spyOpPairs.find((d) => d.games >= 2);
   const topAssassin = [...players].filter((p) => p.games >= 3).sort((a, b) => b.assassinPct - a.assassinPct)[0];
   const supCards = [
-    { title: 'Mastermind', sub: 'Top Eff. Spy Elo', val: bySpy[0]?.name || '—', meta: bySpy[0] ? `Eff ${bySpy[0].effSpyElo} (${bySpy[0].spyReliability}% conf)` : '—', cls: 'border-purple-500/35 text-purple-300' },
-    { title: 'Field Ace', sub: 'Top Eff. Op Elo', val: byOp[0]?.name || '—', meta: byOp[0] ? `Eff ${byOp[0].effOpElo} (${byOp[0].opReliability}% conf)` : '—', cls: 'border-emeraldOk/35 text-emeraldOk' },
-    { title: 'Dynamic Duo', sub: 'Highest Synergy Lift', val: topDuo ? `${topDuo.spy} → ${topDuo.op}` : '—', meta: topDuo ? `+${topDuo.synergyLift.toFixed(1)}% lift` : 'Need 2+ games', cls: 'border-goldIntel/35 text-goldIntel' },
+    { title: 'Mastermind', sub: 'Top Eff. Spy Elo', val: bySpy[0] ? dn(bySpy[0].name) : '—', meta: bySpy[0] ? `Eff ${bySpy[0].effSpyElo} (${bySpy[0].spyReliability}% conf)` : '—', cls: 'border-purple-500/35 text-purple-300' },
+    { title: 'Field Ace', sub: 'Top Eff. Op Elo', val: byOp[0] ? dn(byOp[0].name) : '—', meta: byOp[0] ? `Eff ${byOp[0].effOpElo} (${byOp[0].opReliability}% conf)` : '—', cls: 'border-emeraldOk/35 text-emeraldOk' },
+    { title: 'Dynamic Duo', sub: 'Highest Synergy Lift', val: topDuo ? `${dn(topDuo.spy)} → ${dn(topDuo.op)}` : '—', meta: topDuo ? `+${topDuo.synergyLift.toFixed(1)}% lift` : 'Need 2+ games', cls: 'border-goldIntel/35 text-goldIntel' },
     { title: 'Biggest Upset', sub: 'Single-Game Swing', val: s.biggestUpset ? `${s.biggestUpset.winner} (+${s.biggestUpset.delta})` : '—', meta: s.biggestUpset ? s.biggestUpset.match.session : '—', cls: 'border-blueAgent/35 text-blueAgent' },
-    { title: 'Assassin Magnet', sub: 'Highest Assassin Loss %', val: topAssassin?.name || '—', meta: topAssassin ? `${topAssassin.assassinPct.toFixed(0)}% (${topAssassin.assassinLosses}x)` : '—', cls: 'border-slate-600 text-slate-300' },
+    { title: 'Assassin Magnet', sub: 'Highest Assassin Loss %', val: topAssassin ? dn(topAssassin.name) : '—', meta: topAssassin ? `${topAssassin.assassinPct.toFixed(0)}% (${topAssassin.assassinLosses}x)` : '—', cls: 'border-slate-600 text-slate-300' },
   ];
   document.getElementById('superlatives-strip').innerHTML = supCards
     .map((c) => `
@@ -63,7 +65,7 @@ export function renderOverviewTab(ctx) {
   byOverall.forEach((p, i) => { rankMap[p.name] = i + 1; });
   const dir = ui.sortAsc ? 1 : -1;
   players.sort((a, b) => {
-    if (ui.sortBy === 'name') return dir * a.name.localeCompare(b.name);
+    if (ui.sortBy === 'name') return dir * dn(a.name).localeCompare(dn(b.name));
     return dir * ((a[ui.sortBy] ?? -999) - (b[ui.sortBy] ?? -999));
   });
 
@@ -88,7 +90,7 @@ export function renderOverviewTab(ctx) {
             <td class="py-3 px-3.5">
               <button type="button" data-dossier="${esc(p.name)}" class="flex items-center gap-2 text-left group">
                 <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.color}"></span>
-                <span class="font-semibold text-white group-hover:text-goldIntel underline decoration-slate-700 group-hover:decoration-goldIntel transition">${esc(p.name)}</span>
+                <span class="font-semibold text-white group-hover:text-goldIntel underline decoration-slate-700 group-hover:decoration-goldIntel transition">${esc(dn(p.name))}</span>
               </button>
             </td>
             <td class="py-3 px-3.5 font-mono" title="Overall RD ±${p.overallRD} | 5g Opp-Adj Form: ${p.formDelta5 >= 0 ? '+' : ''}${p.formDelta5.toFixed(1)} Elo/g">
@@ -133,7 +135,7 @@ export function renderOverviewTab(ctx) {
       const on = ui.visibleChartPlayers.has(p.name);
       return `<button type="button" data-chartplayer="${esc(p.name)}" class="px-2 py-1 rounded-lg text-[11px] font-mono border flex items-center gap-1.5 transition ${
         on ? 'bg-slate-800 border-slate-600 text-white' : 'bg-obsidian border-slate-800 text-slate-500'
-      }"><span class="w-2 h-2 rounded-full" style="background:${on ? p.color : '#475569'}"></span>${esc(p.name)}</button>`;
+      }"><span class="w-2 h-2 rounded-full" style="background:${on ? p.color : '#475569'}"></span>${esc(dn(p.name))}</button>`;
     })
     .join('');
 
@@ -147,8 +149,8 @@ export function renderOverviewTab(ctx) {
   });
 
   if (ui.tab === 'overview') {
-    charts.renderEloTrajectory(engineData, ui.eloChartMode, ui.visibleChartPlayers);
-    charts.renderRoleWinChart(engineData);
+    charts.renderEloTrajectory(engineData, ui.eloChartMode, ui.visibleChartPlayers, dn);
+    charts.renderRoleWinChart(engineData, dn);
   }
 
   renderWeeklyRecap(ctx);

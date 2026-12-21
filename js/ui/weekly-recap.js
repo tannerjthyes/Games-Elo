@@ -87,10 +87,12 @@ export function renderWeeklyRecap(ctx) {
   const dates = [...new Set(weekMatches.map((m) => m.date).filter(Boolean))];
   const dateLabel = dates.length > 1 ? `${dates[0]} → ${dates[dates.length - 1]}` : dates[0] || '—';
 
+  const dn = (n) => ctx.displayName(n);
+
   statsEl.innerHTML = `
     <div class="p-3.5 rounded-xl bg-obsidian border border-goldIntel/35">
       <div class="text-[10px] font-mono uppercase text-goldIntel">${esc(ui.recapWeek)} MVP</div>
-      <div class="font-display font-bold text-base text-white mt-0.5 truncate">${mvp ? esc(mvp.name) : '—'}</div>
+      <div class="font-display font-bold text-base text-white mt-0.5 truncate">${mvp ? esc(dn(mvp.name)) : '—'}</div>
       <div class="text-[11px] font-mono text-slate-400">${mvp ? `${mvp.netDelta >= 0 ? '+' : ''}${mvp.netDelta} Elo (${mvp.wins}W-${mvp.losses}L)` : 'No games'}</div>
     </div>
     <div class="p-3.5 rounded-xl bg-obsidian border border-slate-800">
@@ -116,7 +118,7 @@ export function renderWeeklyRecap(ctx) {
       const deltaCls = p.netDelta > 0 ? 'text-emeraldOk' : p.netDelta < 0 ? 'text-redAgent' : 'text-slate-400';
       return `<button type="button" data-recapdossier="${esc(p.name)}" class="px-3 py-1.5 rounded-xl bg-obsidian border border-slate-800 hover:border-goldIntel/50 flex items-center gap-2 text-xs transition">
         <span class="w-2 h-2 rounded-full shrink-0" style="background:${color}"></span>
-        <span class="font-semibold text-white">${esc(p.name)}</span>
+        <span class="font-semibold text-white">${esc(dn(p.name))}</span>
         <span class="font-mono text-[11px] text-slate-400">${p.wins}W-${p.losses}L</span>
         <span class="font-mono text-[11px] font-bold ${deltaCls}">${p.netDelta >= 0 ? '+' : ''}${p.netDelta}</span>
       </button>`;
@@ -154,16 +156,16 @@ export function renderWeeklyRecap(ctx) {
           <div class="space-y-1">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="font-mono font-bold text-redAgent">RED (${rD})</span>
-              <span class="px-1.5 py-0.5 rounded gold-badge font-mono text-[11px]">♛ ${esc(m.redSpy)}</span>
-              <span class="text-slate-300">${m.redOps.map(esc).join(', ')}</span>
+              <span class="px-1.5 py-0.5 rounded gold-badge font-mono text-[11px]">♛ ${esc(dn(m.redSpy))}</span>
+              <span class="text-slate-300">${m.redOps.map((o) => esc(dn(o))).join(', ')}</span>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="font-mono font-bold text-blueAgent">BLUE (${bD})</span>
-              <span class="px-1.5 py-0.5 rounded gold-badge font-mono text-[11px]">♛ ${esc(m.blueSpy)}</span>
-              <span class="text-slate-300">${m.blueOps.map(esc).join(', ')}</span>
+              <span class="px-1.5 py-0.5 rounded gold-badge font-mono text-[11px]">♛ ${esc(dn(m.blueSpy))}</span>
+              <span class="text-slate-300">${m.blueOps.map((o) => esc(dn(o))).join(', ')}</span>
             </div>
           </div>
-          ${m.note ? `<p class="text-[11px] text-slate-400 italic">"${esc(m.note)}"</p>` : ''}
+          ${m.note ? `<p class="text-[11px] text-slate-400 italic">"${esc(ctx.sanitizeText(m.note))}"</p>` : ''}
         </div>
       `;
     })
