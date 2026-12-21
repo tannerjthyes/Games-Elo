@@ -8,12 +8,14 @@ export function renderHistoryTab(ctx) {
   const prevPlay = playSel.value || 'ALL';
   const canEdit = authState.canEdit;
 
+  const dn = (n) => ctx.displayName(n);
+
   sessSel.innerHTML =
     '<option value="ALL">All Sessions</option>' +
     engineData.sessions.map((s) => `<option value="${esc(s)}" ${s === prevSess ? 'selected' : ''}>${esc(s)}</option>`).join('');
   playSel.innerHTML =
     '<option value="ALL">All Players</option>' +
-    engineData.allPlayers.map((p) => `<option value="${esc(p)}" ${p === prevPlay ? 'selected' : ''}>${esc(p)}</option>`).join('');
+    engineData.allPlayers.map((p) => `<option value="${esc(p)}" ${p === prevPlay ? 'selected' : ''}>${esc(dn(p))}</option>`).join('');
 
   const fSess = sessSel.value;
   const fPlay = playSel.value;
@@ -45,7 +47,7 @@ export function renderHistoryTab(ctx) {
     const mvp = Object.entries(netDelta).sort((a, b) => b[1] - a[1])[0];
     banner.classList.remove('hidden');
     banner.innerHTML = `
-      <div><div class="text-[10px] font-mono uppercase text-goldIntel">${esc(fSess)} MVP</div><div class="text-base font-bold text-white">${mvp ? `${esc(mvp[0])} (${mvp[1] >= 0 ? '+' : ''}${mvp[1]} Elo)` : '—'}</div></div>
+      <div><div class="text-[10px] font-mono uppercase text-goldIntel">${esc(fSess)} MVP</div><div class="text-base font-bold text-white">${mvp ? `${esc(dn(mvp[0]))} (${mvp[1] >= 0 ? '+' : ''}${mvp[1]} Elo)` : '—'}</div></div>
       <div><div class="text-[10px] font-mono uppercase text-slate-400">Games Played</div><div class="text-base font-mono font-bold text-white">${filtered.length} Matches</div></div>
       <div><div class="text-[10px] font-mono uppercase text-slate-400">Biggest Swing</div><div class="text-base font-mono font-bold text-emeraldOk">+${maxSwing.delta} Elo (${maxSwing.winner})</div></div>
     `;
@@ -87,17 +89,17 @@ export function renderHistoryTab(ctx) {
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="font-mono font-bold text-redAgent">RED (${rD})</span>
                 ${m.startingTeam === 'Red' ? '<span class="px-1.5 py-0.5 rounded bg-redAgent/15 text-redAgent text-[10px] font-mono">9w</span>' : ''}
-                <span class="px-1.5 py-0.5 rounded gold-badge font-mono">♛ ${esc(m.redSpy)}</span>
-                <span class="text-slate-300">${m.redOps.map(esc).join(', ')}</span>
+                <span class="px-1.5 py-0.5 rounded gold-badge font-mono">♛ ${esc(dn(m.redSpy))}</span>
+                <span class="text-slate-300">${m.redOps.map((o) => esc(dn(o))).join(', ')}</span>
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="font-mono font-bold text-blueAgent">BLUE (${bD})</span>
                 ${m.startingTeam === 'Blue' ? '<span class="px-1.5 py-0.5 rounded bg-blueAgent/15 text-blueAgent text-[10px] font-mono">9w</span>' : ''}
-                <span class="px-1.5 py-0.5 rounded gold-badge font-mono">♛ ${esc(m.blueSpy)}</span>
-                <span class="text-slate-300">${m.blueOps.map(esc).join(', ')}</span>
+                <span class="px-1.5 py-0.5 rounded gold-badge font-mono">♛ ${esc(dn(m.blueSpy))}</span>
+                <span class="text-slate-300">${m.blueOps.map((o) => esc(dn(o))).join(', ')}</span>
               </div>
             </div>
-            ${m.note ? `<p class="text-xs text-slate-400 italic">"${esc(m.note)}"</p>` : ''}
+            ${m.note ? `<p class="text-xs text-slate-400 italic">"${esc(ctx.sanitizeText(m.note))}"</p>` : ''}
           </div>
           ${canEdit ? `
             <div class="flex items-center gap-2 self-end lg:self-center">

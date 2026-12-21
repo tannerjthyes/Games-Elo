@@ -18,6 +18,11 @@
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30"
         }
       },
+      "playerNames": {
+        "$tag": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30"
+        }
+      },
       "matches": {
         "$matchId": {
           ".validate": "newData.hasChildren(['id', 'session', 'date', 'startingTeam', 'winner', 'winType', 'redSpy', 'redOps', 'blueSpy', 'blueOps']) && (newData.child('winner').val() === 'Red' || newData.child('winner').val() === 'Blue') && (newData.child('startingTeam').val() === 'Red' || newData.child('startingTeam').val() === 'Blue') && (newData.child('winType').val() === 'Cleared Board' || newData.child('winType').val() === 'Opponent Hit Assassin' || newData.child('winType').val() === 'Accidental Assist')"

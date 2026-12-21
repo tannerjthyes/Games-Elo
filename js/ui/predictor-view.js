@@ -9,9 +9,10 @@ export function renderPredictorTab(ctx) {
   if (!players.includes(ui.predRedSpy)) ui.predRedSpy = players[0] || '';
   if (!players.includes(ui.predBlueSpy)) ui.predBlueSpy = players[1] || '';
 
+  const dn = (n) => ctx.displayName(n);
   const spyOptLabel = (p) => {
     const st = engineData.stats[p];
-    return st ? `${esc(p)} (Eff Spy ${st.effSpyElo} | ±${st.spyRD})` : esc(p);
+    return st ? `${esc(dn(p))} (Eff Spy ${st.effSpyElo} | ±${st.spyRD})` : esc(dn(p));
   };
 
   rSel.innerHTML = players
@@ -44,7 +45,7 @@ export function renderPredictorTab(ctx) {
           : 'bg-obsidian border-slate-700 text-slate-300 hover:border-slate-500';
         const st = engineData.stats[p];
         const tip = st ? `Eff Op ${st.effOpElo} (±${st.opRD}) | Form ${st.formDelta5 >= 0 ? '+' : ''}${st.formDelta5.toFixed(1)}` : '';
-        return `<button type="button" title="${tip}" ${disabled ? 'disabled' : ''} data-predop="${esc(p)}" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition ${cls}">${esc(p)}</button>`;
+        return `<button type="button" title="${tip}" ${disabled ? 'disabled' : ''} data-predop="${esc(p)}" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition ${cls}">${esc(dn(p))}</button>`;
       })
       .join('');
 
@@ -76,7 +77,7 @@ export function renderPredictorTab(ctx) {
       const on = ui.balancerAttendees.has(p);
       return `<button type="button" data-balp="${esc(p)}" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
         on ? 'bg-goldIntel text-obsidian border-goldIntel' : 'bg-obsidian border-slate-700 text-slate-300'
-      }">${esc(p)}</button>`;
+      }">${esc(dn(p))}</button>`;
     })
     .join('');
   balWrap.querySelectorAll('[data-balp]').forEach((btn) => {
@@ -205,14 +206,15 @@ export function suggestFairestSwap(ctx) {
     }
   };
 
-  testSwap(ui.predBlueSpy, rOps, ui.predRedSpy, bOps, `Swap Spymasters (${ui.predRedSpy} ↔ ${ui.predBlueSpy})`);
+  const dn = (n) => ctx.displayName(n);
+  testSwap(ui.predBlueSpy, rOps, ui.predRedSpy, bOps, `Swap Spymasters (${dn(ui.predRedSpy)} ↔ ${dn(ui.predBlueSpy)})`);
   rOps.forEach((ro, i) => {
     bOps.forEach((bo, j) => {
       const newR = [...rOps];
       newR[i] = bo;
       const newB = [...bOps];
       newB[j] = ro;
-      testSwap(ui.predRedSpy, newR, ui.predBlueSpy, newB, `Swap Operatives (${ro} ↔ ${bo})`);
+      testSwap(ui.predRedSpy, newR, ui.predBlueSpy, newB, `Swap Operatives (${dn(ro)} ↔ ${dn(bo)})`);
     });
   });
 
@@ -256,6 +258,7 @@ export function sendPredToLogger(ctx) {
 
 export function runAutoBalancer(ctx) {
   const { ui, engineData, mlModel } = ctx;
+  const dn = (n) => ctx.displayName(n);
   const attendees = Array.from(ui.balancerAttendees).filter((p) => engineData.stats[p]);
   if (attendees.length < 4 || attendees.length > 10) {
     showToast('Select between 4 and 10 attendees.', 'warning');
@@ -284,8 +287,8 @@ export function runAutoBalancer(ctx) {
             <span class="text-[11px] font-mono font-bold uppercase ${c.cls.split(' ')[1]}">${c.label}</span>
             <span class="text-xs font-mono text-white">Red ${(c.redProb * 100).toFixed(1)}% / Blue ${((1 - c.redProb) * 100).toFixed(1)}%</span>
           </div>
-          <div class="text-xs text-slate-300"><span class="text-redAgent font-mono font-bold">RED:</span> <strong>${esc(c.rSpy)}</strong> (Spy) + ${c.rOps.map(esc).join(', ')}</div>
-          <div class="text-xs text-slate-300 mt-1"><span class="text-blueAgent font-mono font-bold">BLUE:</span> <strong>${esc(c.bSpy)}</strong> (Spy) + ${c.bOps.map(esc).join(', ')}</div>
+          <div class="text-xs text-slate-300"><span class="text-redAgent font-mono font-bold">RED:</span> <strong>${esc(dn(c.rSpy))}</strong> (Spy) + ${c.rOps.map((o) => esc(dn(o))).join(', ')}</div>
+          <div class="text-xs text-slate-300 mt-1"><span class="text-blueAgent font-mono font-bold">BLUE:</span> <strong>${esc(dn(c.bSpy))}</strong> (Spy) + ${c.bOps.map((o) => esc(dn(o))).join(', ')}</div>
         </div>
         <button type="button" data-balcard="${idx}" class="w-full py-2 rounded-lg bg-slate-800 hover:bg-goldIntel hover:text-obsidian text-xs font-semibold text-goldIntel transition">
           Play &amp; Log This Matchup →

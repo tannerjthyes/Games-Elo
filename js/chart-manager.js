@@ -6,7 +6,7 @@ export class ChartManager {
     this.dossierChart = null;
   }
 
-  renderEloTrajectory(engineData, mode, visibleSet) {
+  renderEloTrajectory(engineData, mode, visibleSet, formatName = (n) => n) {
     const canvas = document.getElementById('eloTrajectoryChart');
     if (!canvas || typeof window.Chart === 'undefined') return;
 
@@ -18,7 +18,7 @@ export class ChartManager {
     const datasets = Object.values(engineData.stats)
       .filter((p) => visibleSet.has(p.name))
       .map((p) => ({
-        label: p.name,
+        label: formatName(p.name),
         data: p[key],
         borderColor: p.color,
         backgroundColor: p.color,
@@ -47,7 +47,7 @@ export class ChartManager {
     });
   }
 
-  renderRoleWinChart(engineData) {
+  renderRoleWinChart(engineData, formatName = (n) => n) {
     const canvas = document.getElementById('roleWinChart');
     if (!canvas || typeof window.Chart === 'undefined') return;
 
@@ -56,7 +56,7 @@ export class ChartManager {
     this.roleChart = new window.Chart(canvas.getContext('2d'), {
       type: 'bar',
       data: {
-        labels: players.map((p) => p.name),
+        labels: players.map((p) => formatName(p.name)),
         datasets: [
           {
             label: 'Spymaster Win %',

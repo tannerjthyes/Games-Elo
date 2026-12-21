@@ -36,7 +36,7 @@ export class UIController {
     this.auth = auth;
     this.charts = new ChartManager();
 
-    this.state = { players: [], matches: [], mode: 'local', status: 'local' };
+    this.state = { players: [], playerNames: {}, matches: [], mode: 'local', status: 'local' };
     this.authState = auth.getState();
     this.engineData = null;
     this.mlModel = null;
@@ -45,6 +45,7 @@ export class UIController {
 
     this.ui = {
       tab: 'overview',
+      showGamertags: false,
       sortBy: 'overallElo',
       sortAsc: false,
       eloChartMode: 'overall',
@@ -78,6 +79,11 @@ export class UIController {
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => this.switchTab(btn.dataset.tab));
     });
+
+    const intelBadge = document.getElementById('intel-badge-toggle');
+    if (intelBadge) {
+      intelBadge.addEventListener('click', () => this.toggleGamertags());
+    }
 
     document.getElementById('quick-log-btn').addEventListener('click', () => {
       this.requireEdit(() => this.switchTab('log'));
@@ -224,6 +230,45 @@ export class UIController {
     document.getElementById('btn-clear-all').addEventListener('click', () => confirmClearAll(this));
   }
 
+  displayName(tag) {
+    if (!tag) return '';
+    if (this.ui.showGamertags) return tag;
+    const mapped = this.state.playerNames?.[tag];
+    if (mapped) return mapped;
+    const list = this.engineData?.allPlayers || this.state.players || [];
+    const idx = list.indexOf(tag);
+    return idx >= 0 ? `Agent ${idx + 1}` : 'Agent';
+  }
+
+  sanitizeText(text) {
+    const str = String(text ?? '');
+    if (!str || this.ui.showGamertags) return str;
+    const list = this.engineData?.allPlayers || this.state.players || [];
+    if (!list.length) return str;
+    const sortedTags = [...list].sort((a, b) => b.length - a.length);
+    let out = str;
+    for (const tag of sortedTags) {
+      if (!tag) continue;
+      const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      out = out.replace(new RegExp(escaped, 'gi'), this.displayName(tag));
+    }
+    return out;
+  }
+
+  toggleGamertags() {
+    if (this.ui.showGamertags) {
+      this.ui.showGamertags = false;
+      if (this.engineData) this.renderAll();
+      showToast('Switched to Display Names.', 'info');
+      return;
+    }
+    this.requireEdit(() => {
+      this.ui.showGamertags = true;
+      if (this.engineData) this.renderAll();
+      showToast('Gamertags unlocked.', 'info');
+    });
+  }
+
   requireEdit(action) {
     if (this.authState.canEdit) action();
     else this.openPasscodeModal(action);
@@ -260,6 +305,12 @@ export class UIController {
 
   onAuthUpdate(nextAuth) {
     this.authState = nextAuth;
+    if (!nextAuth.canEdit && this.ui.showGamertags) {
+      this.ui.showGamertags = false;
+      this._renderAuthButton();
+      if (this.engineData) this.renderAll();
+      return;
+    }
     this._renderAuthButton();
     if (this.engineData) {
       renderHistoryTab(this);
@@ -373,8 +424,9 @@ export class UIController {
     });
     if (redrawCharts && this.engineData) {
       if (tab === 'overview') {
-        this.charts.renderEloTrajectory(this.engineData, this.ui.eloChartMode, this.ui.visibleChartPlayers);
-        this.charts.renderRoleWinChart(this.engineData);
+        const fmt = (n) => this.displayName(n);
+        this.charts.renderEloTrajectory(this.engineData, this.ui.eloChartMode, this.ui.visibleChartPlayers, fmt);
+        this.charts.renderRoleWinChart(this.engineData, fmt);
       } else if (tab === 'predictor') {
         this.charts.renderFeatureWeights(this.mlModel);
       }

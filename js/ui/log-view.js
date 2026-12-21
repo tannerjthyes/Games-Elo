@@ -19,10 +19,12 @@ export function renderLogTab(ctx) {
         : 'slot-btn p-2.5 rounded-xl border text-left transition bg-surface border-slate-800 hover:border-slate-600';
   });
 
-  document.getElementById('slot-val-redSpy').textContent = ui.logRedSpy || '—';
-  document.getElementById('slot-val-redOps').textContent = ui.logRedOps.size ? Array.from(ui.logRedOps).join(', ') : '—';
-  document.getElementById('slot-val-blueSpy').textContent = ui.logBlueSpy || '—';
-  document.getElementById('slot-val-blueOps').textContent = ui.logBlueOps.size ? Array.from(ui.logBlueOps).join(', ') : '—';
+  const dn = (n) => ctx.displayName(n);
+
+  document.getElementById('slot-val-redSpy').textContent = ui.logRedSpy ? dn(ui.logRedSpy) : '—';
+  document.getElementById('slot-val-redOps').textContent = ui.logRedOps.size ? Array.from(ui.logRedOps).map(dn).join(', ') : '—';
+  document.getElementById('slot-val-blueSpy').textContent = ui.logBlueSpy ? dn(ui.logBlueSpy) : '—';
+  document.getElementById('slot-val-blueOps').textContent = ui.logBlueOps.size ? Array.from(ui.logBlueOps).map(dn).join(', ') : '—';
 
   const pool = document.getElementById('logger-player-pool');
   pool.innerHTML = state.players
@@ -33,7 +35,7 @@ export function renderLogTab(ctx) {
       else if (ui.logRedOps.has(p)) { tag = ' (R-Op)'; cls = 'bg-redAgent/30 text-red-200 border-redAgent/60'; }
       else if (p === ui.logBlueSpy) { tag = ' (B-Spy)'; cls = 'bg-blueAgent text-white border-blueAgent'; }
       else if (ui.logBlueOps.has(p)) { tag = ' (B-Op)'; cls = 'bg-blueAgent/30 text-blue-200 border-blueAgent/60'; }
-      return `<button type="button" data-poolplayer="${esc(p)}" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${cls}">${esc(p)}${tag}</button>`;
+      return `<button type="button" data-poolplayer="${esc(p)}" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${cls}">${esc(dn(p))}${tag}</button>`;
     })
     .join('');
 
@@ -56,14 +58,18 @@ export function renderLogTab(ctx) {
     .map((p) => {
       const games = engineData.stats[p]?.games || 0;
       const color = engineData.stats[p]?.color || '#f59e0b';
+      const mapped = state.playerNames?.[p];
+      const subLabel = ui.showGamertags && mapped ? `<span class="font-mono text-[10px] text-goldIntel/80 truncate">(${esc(mapped)})</span>` : '';
       return `
         <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-obsidian border border-slate-800 text-xs">
           <div class="flex items-center gap-2 min-w-0">
             <span class="w-2 h-2 rounded-full shrink-0" style="background:${color}"></span>
-            <span class="font-semibold text-white truncate">${esc(p)}</span>
+            <span class="font-semibold text-white truncate">${esc(dn(p))}</span>
+            ${subLabel}
             <span class="font-mono text-[10px] text-slate-500">(${games}g)</span>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-setname="${esc(p)}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-goldIntel text-[10px] font-mono">Name</button>
             <button type="button" data-rename="${esc(p)}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-mono">Rename</button>
             ${games === 0 ? `<button type="button" data-remove="${esc(p)}" class="px-2 py-1 rounded bg-redAgent/15 text-redAgent text-[10px] font-mono">Remove</button>` : ''}
           </div>
@@ -72,6 +78,9 @@ export function renderLogTab(ctx) {
     })
     .join('');
 
+  rosterEl.querySelectorAll('[data-setname]').forEach((btn) => {
+    btn.addEventListener('click', () => promptSetDisplayName(ctx, btn.dataset.setname));
+  });
   rosterEl.querySelectorAll('[data-rename]').forEach((btn) => {
     btn.addEventListener('click', () => promptRenamePlayer(ctx, btn.dataset.rename));
   });
@@ -217,10 +226,30 @@ export async function addPlayer(ctx, e) {
   }
 }
 
+export function promptSetDisplayName(ctx, tag) {
+  const current = ctx.state.playerNames?.[tag] || '';
+  const shown = ctx.displayName(tag);
+  openConfirm(
+    `Set Display Name for "${shown}"`,
+    'Enter the safe real name shown by default (leave blank to fall back to generic Agent #):',
+    async () => {
+      const inp = document.getElementById('displayname-inline-input');
+      const next = inp ? inp.value.trim() : '';
+      try {
+        await ctx.store.setPlayerDisplayName(tag, next);
+        showToast(next ? `Display name set to "${next}".` : 'Display name cleared.', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    },
+    `<input id="displayname-inline-input" type="text" value="${esc(current)}" maxlength="30" placeholder="e.g. Alex" class="w-full mt-3 bg-obsidian border border-slate-600 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-goldIntel" />`
+  );
+}
+
 export function promptRenamePlayer(ctx, oldName) {
   openConfirm(
-    `Rename "${oldName}"?`,
-    `Enter a new name below to update "${oldName}" across all match history:`,
+    `Rename "${ctx.displayName(oldName)}"?`,
+    `Enter a new gamertag below to update across all match history:`,
     async () => {
       const inp = document.getElementById('rename-inline-input');
       const newName = inp ? inp.value.trim() : '';
@@ -231,7 +260,7 @@ export function promptRenamePlayer(ctx, oldName) {
           ctx.ui.visibleChartPlayers.add(newName);
         }
         await ctx.store.renamePlayer(oldName, newName);
-        showToast(`Renamed "${oldName}" to "${newName}".`, 'success');
+        showToast(`Renamed to "${newName}".`, 'success');
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -244,7 +273,7 @@ export async function removePlayer(ctx, name) {
   try {
     await ctx.store.removePlayer(name);
     ctx.ui.visibleChartPlayers.delete(name);
-    showToast(`Removed "${name}".`, 'info');
+    showToast(`Removed "${ctx.displayName(name)}".`, 'info');
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -262,7 +291,7 @@ export function exportJSON(ctx) {
 export function exportCSV(ctx) {
   downloadFile(
     `codenames-matches-${new Date().toISOString().split('T')[0]}.csv`,
-    ctx.store.exportCsv(),
+    ctx.store.exportCsv((n) => ctx.displayName(n), (t) => ctx.sanitizeText(t)),
     'text/csv'
   );
   showToast('CSV exported!', 'success');

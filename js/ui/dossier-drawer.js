@@ -5,9 +5,12 @@ export function openDossier(ctx, name) {
   const p = engineData.stats[name];
   if (!p) return;
 
-  document.getElementById('dossier-avatar').textContent = name.charAt(0).toUpperCase();
+  const dn = (n) => ctx.displayName(n);
+  const label = dn(name);
+
+  document.getElementById('dossier-avatar').textContent = label.charAt(0).toUpperCase();
   document.getElementById('dossier-avatar').style.backgroundColor = p.color;
-  document.getElementById('dossier-name').textContent = name;
+  document.getElementById('dossier-name').textContent = label;
   const arch = document.getElementById('dossier-archetype');
   arch.textContent = p.archetype.label;
   arch.className = `px-2.5 py-0.5 rounded-lg text-xs font-mono border ${p.archetype.cls}`;
@@ -43,10 +46,10 @@ export function openDossier(ctx, name) {
     .filter((r) => r.a === name && r.games >= 2)
     .sort((a, b) => b.wins / b.games - a.wins / a.games);
 
-  const intelCard = (label, rec, accent) => `
+  const intelCard = (cardLabel, rec, accent) => `
     <div class="glass-card rounded-xl p-3">
-      <div class="text-[10px] font-mono uppercase text-slate-400">${label}</div>
-      <div class="font-display font-bold text-base ${accent} mt-0.5">${rec ? esc(rec.b) : '—'}</div>
+      <div class="text-[10px] font-mono uppercase text-slate-400">${cardLabel}</div>
+      <div class="font-display font-bold text-base ${accent} mt-0.5">${rec ? esc(dn(rec.b)) : '—'}</div>
       <div class="text-[11px] font-mono text-slate-400">${rec ? `${rec.wins}W-${rec.losses}L (${((rec.wins / rec.games) * 100).toFixed(0)}%)` : 'Need 2+ games'}</div>
     </div>
   `;

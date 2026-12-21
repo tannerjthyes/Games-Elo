@@ -30,17 +30,18 @@ export function renderChemistryTab(ctx) {
     sub.textContent = 'Head-to-Head Win % of Row Agent when facing Column Agent as an opponent.';
   }
 
+  const dn = (n) => ctx.displayName(n);
   const players = engineData.allPlayers;
   const container = document.getElementById('chemistry-heatmap-container');
   if (!players.length) {
     container.innerHTML = '<div class="p-6 text-center text-slate-400 text-xs">No player data available.</div>';
   } else {
     let html = '<table class="w-full border-collapse text-center font-mono text-xs"><thead><tr><th class="p-2 text-left text-slate-500 text-[10px] uppercase">Row \\ Col</th>';
-    players.forEach((c) => { html += `<th class="p-2 text-slate-300 font-semibold">${esc(c)}</th>`; });
+    players.forEach((c) => { html += `<th class="p-2 text-slate-300 font-semibold">${esc(dn(c))}</th>`; });
     html += '</tr></thead><tbody>';
 
     players.forEach((r) => {
-      html += `<tr><td class="p-2 text-left font-semibold text-white whitespace-nowrap">${esc(r)}</td>`;
+      html += `<tr><td class="p-2 text-left font-semibold text-white whitespace-nowrap">${esc(dn(r))}</td>`;
       players.forEach((c) => {
         if (r === c) {
           html += '<td class="p-1.5"><div class="h-10 rounded-lg bg-obsidian/60 border border-slate-800/60 flex items-center justify-center text-slate-700">—</div></td>';
@@ -48,13 +49,15 @@ export function renderChemistryTab(ctx) {
         }
         let rec = null;
         let tooltip = '';
+        const rName = dn(r);
+        const cName = dn(c);
         if (ui.heatmapMode === 'spyOp') {
           rec = engineData.spyOpMap[`${r}→${c}`];
           if (rec) {
             const wp = (rec.wins / rec.games) * 100;
             const base = ((engineData.stats[r]?.spyWinPct ?? 50) + (engineData.stats[c]?.opWinPct ?? 50)) / 2;
             const lift = wp - base;
-            tooltip = `${r} (Spy) → ${c} (Op): ${rec.wins}W-${rec.losses}L (${wp.toFixed(0)}%) | Lift: ${lift >= 0 ? '+' : ''}${lift.toFixed(1)}%`;
+            tooltip = `${rName} (Spy) → ${cName} (Op): ${rec.wins}W-${rec.losses}L (${wp.toFixed(0)}%) | Lift: ${lift >= 0 ? '+' : ''}${lift.toFixed(1)}%`;
           }
         } else if (ui.heatmapMode === 'opOp') {
           rec = engineData.opPairMap[`${r}||${c}`];
@@ -62,14 +65,14 @@ export function renderChemistryTab(ctx) {
             const wp = (rec.wins / rec.games) * 100;
             const base = ((engineData.stats[r]?.opWinPct ?? 50) + (engineData.stats[c]?.opWinPct ?? 50)) / 2;
             const lift = wp - base;
-            tooltip = `${r} + ${c} (Ops): ${rec.wins}W-${rec.losses}L (${wp.toFixed(0)}%) | Op Lift: ${lift >= 0 ? '+' : ''}${lift.toFixed(1)}%`;
+            tooltip = `${rName} + ${cName} (Ops): ${rec.wins}W-${rec.losses}L (${wp.toFixed(0)}%) | Op Lift: ${lift >= 0 ? '+' : ''}${lift.toFixed(1)}%`;
           }
         } else if (ui.heatmapMode === 'teammates') {
           rec = engineData.teammateMap[`${r}||${c}`];
-          if (rec) tooltip = `${r} + ${c} Teammates: ${rec.wins}W-${rec.losses}L (${((rec.wins / rec.games) * 100).toFixed(0)}%)`;
+          if (rec) tooltip = `${rName} + ${cName} Teammates: ${rec.wins}W-${rec.losses}L (${((rec.wins / rec.games) * 100).toFixed(0)}%)`;
         } else {
           rec = engineData.rivalMap[`${r}||${c}`];
-          if (rec) tooltip = `${r} vs ${c}: ${rec.wins}W-${rec.losses}L (${((rec.wins / rec.games) * 100).toFixed(0)}%)`;
+          if (rec) tooltip = `${rName} vs ${cName}: ${rec.wins}W-${rec.losses}L (${((rec.wins / rec.games) * 100).toFixed(0)}%)`;
         }
 
         if (!rec || rec.games === 0) {
@@ -102,7 +105,7 @@ export function renderChemistryTab(ctx) {
     <div class="p-3 rounded-xl bg-obsidian border border-slate-800 flex items-center justify-between gap-2">
       <div>
         <div class="text-xs font-semibold text-white">
-          <span class="text-purple-300 font-mono">SPY:</span> ${esc(d.spy)} <span class="text-slate-500">→</span> ${esc(d.op)}
+          <span class="text-purple-300 font-mono">SPY:</span> ${esc(dn(d.spy))} <span class="text-slate-500">→</span> ${esc(dn(d.op))}
         </div>
         <div class="text-[11px] font-mono text-slate-400 mt-0.5">${d.wins}W-${d.losses}L (${d.winPct.toFixed(0)}%)</div>
       </div>
@@ -121,9 +124,9 @@ export function renderChemistryTab(ctx) {
           <tr class="hover:bg-surfaceElev/60 transition">
             <td class="py-3 px-4">
               <div class="flex flex-wrap items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold gold-badge">SPY: ${esc(c.spy)}</span>
+                <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold gold-badge">SPY: ${esc(dn(c.spy))}</span>
                 <span class="text-slate-500">→</span>
-                ${c.ops.map((o) => `<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-200 text-xs">${esc(o)}</span>`).join('')}
+                ${c.ops.map((o) => `<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-200 text-xs">${esc(dn(o))}</span>`).join('')}
               </div>
             </td>
             <td class="py-3 px-4 font-mono">${c.games}</td>

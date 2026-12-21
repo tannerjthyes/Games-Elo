@@ -52,10 +52,21 @@ export function createSampleSeason() {
     { id: 'g32', session: 'Week 8', date: '2026-11-26', startingTeam: 'Blue', winner: 'Blue', winType: 'Cleared Board', cardsRemaining: 3, redSpy: 'Jensen Huang', redOps: ['RWord69', 'Fbomb247'], blueSpy: 'Hitler', blueOps: ['Brendawg', 'BenNickTanner gf'], note: 'Season finale: Hitler + Brendawg finish 10-1 together.' },
   ];
 
+  const playerNames = {
+    Hitler: 'Alex',
+    tanner: 'Tanner',
+    Brendawg: 'Brendan',
+    RWord69: 'Ryan',
+    'Jensen Huang': 'Jensen',
+    BusyBusyBoy: 'Chris',
+    Fbomb247: 'Frank',
+    'BenNickTanner gf': 'Taylor',
+  };
+
   const matches = raw.map((m, idx) => ({
     ...m,
     createdAt: 1760000000000 + idx * 60000,
   }));
 
-  return { players, matches };
+  return { players, playerNames, matches };
 }
