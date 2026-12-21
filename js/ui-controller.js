@@ -256,17 +256,9 @@ export class UIController {
   }
 
   toggleGamertags() {
-    if (this.ui.showGamertags) {
-      this.ui.showGamertags = false;
-      if (this.engineData) this.renderAll();
-      showToast('Switched to Display Names.', 'info');
-      return;
-    }
-    this.requireEdit(() => {
-      this.ui.showGamertags = true;
-      if (this.engineData) this.renderAll();
-      showToast('Gamertags unlocked.', 'info');
-    });
+    this.ui.showGamertags = !this.ui.showGamertags;
+    if (this.engineData) this.renderAll();
+    showToast(this.ui.showGamertags ? 'Switched to Gamertags.' : 'Switched to Display Names.', 'info');
   }
 
   requireEdit(action) {
@@ -305,12 +297,6 @@ export class UIController {
 
   onAuthUpdate(nextAuth) {
     this.authState = nextAuth;
-    if (!nextAuth.canEdit && this.ui.showGamertags) {
-      this.ui.showGamertags = false;
-      this._renderAuthButton();
-      if (this.engineData) this.renderAll();
-      return;
-    }
     this._renderAuthButton();
     if (this.engineData) {
       renderHistoryTab(this);
